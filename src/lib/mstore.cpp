@@ -652,6 +652,7 @@ void MStore::addToGlobalBuffers(const std::vector<GPUMeshInfo>& gpuMeshInfos, co
 void MStore::handleFlags(GPUMeshInfo& mesh, MeshFlagsCollection flags)
 {
     auto metadata = getMeshMetadata(mesh.index);
+    //auto model = getGPUModel(mesh.index);
 	if (flags.hasFlag(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER)) {
 		// Flip winding order
 		for (size_t i = 0; i < metadata->indices.size(); i += 3) {
@@ -716,6 +717,7 @@ SceneObject* MStore::addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlag
 		// initialize model instance:
 		*model = GPUModel{};
 		model->meshNumber = mesh_index;
+        //model->flags = flags.;
         // only set the first model index to the scene object, subsequent models will be linked via meshInfo->next
 		if (!obj->index.isValid()) obj->index = modelIndex;
 		if (flags.hasFlag(MeshFlags::RENDER_TYPE_MOVING)) {
@@ -1282,6 +1284,9 @@ void MStore::prepareGPUModels(SceneObject* obj, glm::mat4& baseTransform)
 		if (obj->flags.hasFlag(MeshFlags::RENDER_DISABLE)) {
 			gpuModel->flags |= PBRShader::MODEL_RENDER_FLAG_DISABLE;
 		}
+		if (obj->flags.hasFlag(MeshFlags::MESH_TYPE_LOD)) {
+			gpuModel->flags |= PBRShader::MODEL_RENDER_FLAG_GPU_LOD;
+		}
 		mi = gpuModel->next;
 	}
 }
@@ -1310,7 +1315,7 @@ void MStore::debugGraphics(FrameResources& fr, bool drawBoundingBox, bool drawVe
 	}
 }
 
-void MStore::debugGraphicsObject(SceneObject* so, FrameResources& fr, bool drawBoundingBox, bool drawVertices, bool drawNormals, bool drawMeshletBoundingBoxes, glm::vec4 colorVertices, glm::vec4 colorNormal, glm::vec4 colorBoxes, float normalLineLength)
+void MStore::debugGraphicsPrimitive(GPUModel* gpuModel, MeshInfoMetadata* meta, FrameResources& fr, bool drawBoundingBox, bool drawVertices, bool drawNormals, bool drawMeshletBoundingBoxes, glm::vec4 colorVertices, glm::vec4 colorNormal, glm::vec4 colorBoxes, float normalLineLength)
 {
 	// get access to line shader
 	auto& lineShader = engine->shaders.lineShader;
@@ -1318,16 +1323,8 @@ void MStore::debugGraphicsObject(SceneObject* so, FrameResources& fr, bool drawB
 
 	LineDef l;
 	vector<LineDef> addLines;
-
-	GPUModel* gpuModel = getGPUMovingModel(so->index);
 	GPUMeshInfo* meshInfo = getGPUMeshInfo(gpuModel->meshNumber);
-	MeshInfoMetadata* meta = getMeshMetadata(meshInfo->index);
-	GPUModelParam* gpuModelParam = getGPUModelParam(so->index);
-    //Log("Debug graphics for object " << so->index << " mesh " << gpuModel->meshNumber << " name: " << meta->name  << " # vertices: " << meta->vertices.size() << endl);
-
-    // compute world matrix for this object:
-    prepareGPUModels(so, meshInfo->baseTransform);
-    if (drawVertices) {
+	if (drawVertices) {
 		for (long i = 0; i < meta->indices.size(); i += 3) {
 			l.color = colorVertices;
 			auto& v0 = meta->vertices[meta->indices[i + 0]];
@@ -1354,8 +1351,8 @@ void MStore::debugGraphicsObject(SceneObject* so, FrameResources& fr, bool drawB
 		BoundingBoxCorners boundingBoxCorners;
 		Util::drawBoundingBox(addLines, box, boundingBoxCorners, gpuModel->model, colorBoxes);
 	}
-    if (drawMeshletBoundingBoxes) {
-        for (auto& packed : meta->outMeshletDesc) {
+	if (drawMeshletBoundingBoxes) {
+		for (auto& packed : meta->outMeshletDesc) {
 			BoundingBoxCorners bbcorners;
 			uint64_t bb = packed.getBoundingBox();
 			BoundingBox meshletBB;
@@ -1364,18 +1361,37 @@ void MStore::debugGraphicsObject(SceneObject* so, FrameResources& fr, bool drawB
 			Util::unpackBoundingBox48(bb, meshletBB, objectBB);
 			Util::drawBoundingBox(addLines, meshletBB, bbcorners, gpuModel->model, colorBoxes);
 		}
-    }
-    if (drawNormals) {
-        for (auto& v : meta->vertices) {
-            l.color = colorNormal;
-            vec3 p0 = vec3(gpuModel->model * vec4(v.pos, 1.0f));
-            vec3 p1 = vec3(gpuModel->model * vec4(v.pos + v.normal * normalLineLength, 1.0f));
-            l.start = p0;
-            l.end = p1;
-            addLines.push_back(l);
-        }
-    }
+	}
+	if (drawNormals) {
+		for (auto& v : meta->vertices) {
+			l.color = colorNormal;
+			vec3 p0 = vec3(gpuModel->model * vec4(v.pos, 1.0f));
+			vec3 p1 = vec3(gpuModel->model * vec4(v.pos + v.normal * normalLineLength, 1.0f));
+			l.start = p0;
+			l.end = p1;
+			addLines.push_back(l);
+		}
+	}
 	lineShader.addOneTime(addLines, fr);
+}
+
+void MStore::debugGraphicsObject(SceneObject* so, FrameResources& fr, bool drawBoundingBox, bool drawVertices, bool drawNormals, bool drawMeshletBoundingBoxes, glm::vec4 colorVertices, glm::vec4 colorNormal, glm::vec4 colorBoxes, float normalLineLength)
+{
+
+	GPUModel* gpuModel = getGPUMovingModel(so->index);
+	GPUMeshInfo* meshInfo = getGPUMeshInfo(gpuModel->meshNumber);
+	MeshInfoMetadata* meta = getMeshMetadata(meshInfo->index);
+	GPUModelParam* gpuModelParam = getGPUModelParam(so->index);
+    //Log("Debug graphics for object " << so->index << " mesh " << gpuModel->meshNumber << " name: " << meta->name  << " # vertices: " << meta->vertices.size() << endl);
+
+    // compute world matrix for this object:
+    prepareGPUModels(so, meshInfo->baseTransform);
+	ModelIndex mi = so->index;
+	while (mi.isValid()) {
+		GPUModel* gpuModel = getGPUMovingModel(mi);
+		debugGraphicsPrimitive(gpuModel, meta, fr, drawBoundingBox, drawVertices, drawNormals, drawMeshletBoundingBoxes, colorVertices, colorNormal, colorBoxes, normalLineLength);
+		mi = gpuModel->next;
+	}
 }
 
 void MStore::loadMeshCylinder(std::string id, MeshFlagsCollection flags, std::string baseColorTextureId, bool produceCrack, int segments, int heightDivs, float radius, float height)

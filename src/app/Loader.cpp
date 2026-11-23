@@ -171,6 +171,7 @@ void Loader::init() {
         object->rot = vec3(PI_half, 0.0, 0.0f);
     }
     object->scale = vec3(1.0f);
+    //object->pos = vec3(object->pos.x-3, object->pos.y, object->pos.z);
     //object2->flags.setFlag(MeshFlags::MESHLET_DEBUG_COLORS);
     mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
     GPUModel* gpuModel = engine->mstore.getGPUModel(object->index);
@@ -286,7 +287,7 @@ void Loader::prepareFrame(FrameResources* fr)
         //object->enabled = false;
     }
     engine->shaders.lineShader.clearLocalLines(tr);
-    engine->mstore.debugGraphics(tr, false, true, true, false);
+    engine->mstore.debugGraphics(tr, true, true, false, false);
 
 
     // cube

@@ -183,4 +183,8 @@ private:
     // go through main meshes and determine LOD infos
     void collectLodInfosX(MeshFile* mfile);
     void collectLodInfos(MeshFile* mfile);
+    void debugGraphicsPrimitive(GPUModel* model, MeshInfoMetadata* meta, FrameResources& fr,
+        bool drawBoundingBox, bool drawVertices, bool drawNormals, bool drawMeshletBoundingBoxes,
+        glm::vec4 colorVertices, glm::vec4 colorNormal, glm::vec4 colorBoxes,
+        float normalLineLength);
 };

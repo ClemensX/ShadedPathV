@@ -66,9 +66,9 @@ mat4 makeModelMatrix(vec3 pos, vec3 rot, vec3 scale, mat4 baseTransform)
 
 void main() {
     //printGPUBufferAddresses();
-    //lverifyMesh(0);
-    verifyMaterial(0);
-    verifyMaterial(1);
+    //verifyMesh(0);
+    //verifyMaterial(0);
+    //verifyMaterial(1);
     //verifyModel(1);
     //verifyFrameParam(0);
     //verifyCamPos();
@@ -93,7 +93,7 @@ void main() {
         model = gpuModelsMoving.model[pushConstants.objectNum];
         mesh = gpuInfos.info[model.meshNumber];
         GPUModelParam param = gpuModelsParam.param[pushConstants.objectNum];
-        debugPrintfEXT("pbr.task: mesh %u next %x lod table index %x #meshlets: %d\n", mesh.index, mesh.next, mesh.lodIndex, mesh.meshletCount);
+        //debugPrintfEXT("pbr.task: mesh %u next %x lod table index %x #meshlets: %d\n", mesh.index, mesh.next, mesh.lodIndex, mesh.meshletCount);
         //debugPrintfEXT("pbr.task: moving model mesh %u material_lod_category %u %u\n", model.meshNumber, model.material_lod_category, LOD_CATEGORY_SMALL_GRASS);
         float max = LOD_ENTRIES[0].maxDistance;
         int index = calculateLODIndex(0, max);
@@ -119,20 +119,23 @@ void main() {
 //            debugPrintfEXT("pbr.task: stationary model mesh %u has next == -1\n", model.meshNumber);
 //        }
     }
+    bool isRenderingDisabled = (model.flags & MODEL_RENDER_FLAG_DISABLE) != 0;
+    bool isGpuLodEnabled = (model.flags & MODEL_RENDER_FLAG_GPU_LOD) != 0;
     GPUMaterial material = gpuMaterials.material[mesh.material];
-    debugPrintfEXT("pbr.task: material: %d lod9 mesh: %d\n", mesh.material, material.lodInfo.lodMeshInfoIndex[9]);
+    //debugPrintfEXT("pbr.task: material: %d lod9 mesh: %d\n", mesh.material, material.lodInfo.lodMeshInfoIndex[9]);
+    //debugPrintfEXT("pbr.task: lod enabled: %d\n", isGpuLodEnabled);
 
     payload.realMeshIndex = model.meshNumber;
     payload.modelflags = model.flags;
     // test lods:
-    mesh = gpuInfos.info[material.lodInfo.lodMeshInfoIndex[9]];
+    //mesh = gpuInfos.info[material.lodInfo.lodMeshInfoIndex[7]];
+
     payload.realMeshIndex = mesh.index;
     uint meshIndex = mesh.index;
 
     //verifyTextures(material);
 
     // check if object is disabled:
-    bool isRenderingDisabled = (model.flags & MODEL_RENDER_FLAG_DISABLE) != 0;
     if (isRenderingDisabled) {
         //debugPrintfEXT("YYYYYYYYYYYYYYYY pbr.task: objectNum %u is disabled, skipping\n", pushConstants.objectNum);
         return;
@@ -158,7 +161,7 @@ void main() {
         bool isOutside = isOutsideView(mesh.boundingBox, mvp);
         if (isOutside) {
             isRenderingDisabled = true;
-            //debugPrintfEXT("pbr.task: objectNum %u OUTSIDE\n", pushConstants.objectNum);
+            debugPrintfEXT("pbr.task: objectNum %u OUTSIDE\n", pushConstants.objectNum);
             return;
         } else {
             //debugPrintfEXT("pbr.task: draw objectNum %u from mesh %u with %u meshlets, flags: %x\n", pushConstants.objectNum, model.meshNumber, mesh.meshletCount, model.flags);
@@ -167,13 +170,43 @@ void main() {
     // spurious error: we get here in spite of the return; above... 
     if (isRenderingDisabled) {
         //debugPrintfEXT("ERROR!! TASK INV[%u,%u] frame %u OBJ %u disabled=%u\n", gl_WorkGroupID.x, gl_LocalInvocationID.x, ubo.frameNum, pushConstants.objectNum, isRenderingDisabled);
+        // TODO: check if still needed to correctly disable the mesh shader for this object: EmitMeshTasksEXT(0, 0, 0);
         return;
     }
 
+    // enable e.g. to see if OUTSIDE calculation is correct
     //debugPrintfEXT("pbr.task: rendering objectNum %u\n", pushConstants.objectNum);
-    vec4 posw = calcRealObjectPosition(mesh.boundingBox, modelmat);
-    vec3 realObjPos = posw.xyz;
-    float diameter = posw.w;
+    if (isGpuLodEnabled) {
+        vec4 posw = calcRealObjectPosition(mesh.boundingBox, modelmat);
+        vec3 realObjPos = posw.xyz;
+        float diameter = posw.w;
+        //debugPrintfEXT("pbr.task: LOD objectNum %u\n", pushConstants.objectNum);
+        // scale to have 1m cube diameter for LOD 0 object:
+        float scale = 1.732f / diameter;
+        //debugPrintfEXT("TASK SHADER: diameter %f scale %f\n", diameter, scale);
+        vec3 camPos = ubo.camPos;
+        //debugPrintfEXT("TASK SHADER: camPos %f %f %f\n", camPos.x, camPos.y, camPos.z);
+        vec3 objPos = realObjPos; //model_ubo.objPos;
+        //debugPrintfEXT("TASK SHADER: object %u objPos %f %f %f\n", pushConstants.objectNum, objPos.x, objPos.y, objPos.z);
+        float dist = length(camPos - objPos);
+        float distScaled = dist * scale;
+        //debugPrintfEXT("TASK SHADER: object %u dist %f scaled %f\n", pushConstants.objectNum, dist, distScaled);
+        // apply lod calculation:
+        int lodLevel = calculateLODIndex(0, distScaled);
+        debugPrintfEXT("pbr.task: calculated LOD level: %d\n", lodLevel);
+        debugPrintfEXT("pbr.task: LOD category from material: %d\n", material.lod_category);
+        debugPrintfEXT("pbr.task: LOD category from model: %d\n", model.material_lod_category);
+        //uint lodLevel = 7;//calculateLODIndex(model_ubo.material.lod_category, distScaled);
+        if (lodLevel == LOD_CATEGORY_INVISIBLE) return; // do not render this object at all
+        //if (model_ubo.objectNum == 0) debugPrintfEXT("TASK SHADER: object %u diameter %f dist %f dist scaled %f ==> level: %u\n", model_ubo.objectNum, diameter, dist, distScaled, lodLevel);
+        //            meshIndex = model_ubo.meshNumber * 10 + lodLevel; // we rely on proper selection of LOD 0 mesh number in app code!!
+        //            meshIndex = indexMesh[meshIndex];
+        //meshIndex = model_ubo.meshNumber + lodLevel; // we rely on proper selection of LOD 0 mesh number in app code!!
+        //debugPrintfEXT("TASK SHADER: model_ubo.meshNumber: %d lod %d\n", meshIndex, lodLevel);
+        // test lods:
+        mesh = gpuInfos.info[material.lodInfo.lodMeshInfoIndex[lodLevel]];
+        meshIndex = mesh.index;
+    }
 
     uint meshletsCount = mesh.meshletCount;
     //debugPrintfEXT("TASK SHADER: render mesh index %u with meshletsCount %u lodEnabled=%d\n", meshIndex, meshletsCount, isGpuLodEnabled ? 1 : 0);
