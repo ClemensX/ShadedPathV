@@ -52,7 +52,7 @@ struct GPUModel {
 	mat4 model;
 	uint flags;
 	uint meshNumber; // link to MeshInfo
-	uint material_lod_category;
+	int material_lod_category;
 	uint materialIndex; // index into global material array
     uint next; // next model in linked list (-1 == no next model)
 	//BoundingBox boundingBox;
@@ -91,7 +91,7 @@ struct GPUMaterial {
 	float alphaMaskCutoff;
 	float emissiveStrength;
 
-	uint lod_category;
+	uint pad00; // is lod_category on C++ side, but on GPU we only want to use lod category from model
 	uint pad0;
 
     // texture coordinate sets, 0 or 1
@@ -409,7 +409,7 @@ void verifyMaterial(uint index) {
     GPUMaterial material = gpuMaterials.material[index];
     debugPrintfEXT("GPUMaterial: baseColorTextureSet %d physicalDescriptorTextureSet %d normalTextureSet %d occlusionTextureSet %d emissiveTextureSet %d",
         material.baseColorTextureSet, material.physicalDescriptorTextureSet, material.normalTextureSet, material.occlusionTextureSet, material.emissiveTextureSet);
-    debugPrintfEXT("\n  lod: %d", material.lod_category);
+    //debugPrintfEXT("\n  lod: %d", material.lod_category);
     debugPrintfEXT("\n  alphaMask: %f", material.alphaMask);
     //debugPrintfEXT("\n  brdflut: %d irradiance: %d envcube: %d", material.brdflut, material.irradiance, material.envcube);
     debugPrintfEXT("\n  baseColorFactor: %f %f %f %f", material.baseColorFactor.x, material.baseColorFactor.y, material.baseColorFactor.z, material.baseColorFactor.w);

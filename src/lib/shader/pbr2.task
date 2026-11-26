@@ -192,12 +192,13 @@ void main() {
         float distScaled = dist * scale;
         //debugPrintfEXT("TASK SHADER: object %u dist %f scaled %f\n", pushConstants.objectNum, dist, distScaled);
         // apply lod calculation:
-        int lodLevel = calculateLODIndex(0, distScaled);
+        int cat = model.material_lod_category;
+        int lodLevel = calculateLODIndex(cat, distScaled);
         debugPrintfEXT("pbr.task: calculated LOD level: %d\n", lodLevel);
-        debugPrintfEXT("pbr.task: LOD category from material: %d\n", material.lod_category);
+        //debugPrintfEXT("pbr.task: LOD category from material: %d\n", material.lod_category);
         debugPrintfEXT("pbr.task: LOD category from model: %d\n", model.material_lod_category);
         //uint lodLevel = 7;//calculateLODIndex(model_ubo.material.lod_category, distScaled);
-        if (lodLevel == LOD_CATEGORY_INVISIBLE) return; // do not render this object at all
+        if (lodLevel == LOD_CATEGORY_INVISIBLE || lodLevel < 0) return; // do not render this object at all
         //if (model_ubo.objectNum == 0) debugPrintfEXT("TASK SHADER: object %u diameter %f dist %f dist scaled %f ==> level: %u\n", model_ubo.objectNum, diameter, dist, distScaled, lodLevel);
         //            meshIndex = model_ubo.meshNumber * 10 + lodLevel; // we rely on proper selection of LOD 0 mesh number in app code!!
         //            meshIndex = indexMesh[meshIndex];

@@ -87,7 +87,8 @@ public:
 
     // add a new object to the scene, returns pointer to SceneObject. The mesh_index is the index of the mesh in the global mesh buffer.
     // for moving objects, the MeshFlagsCollection should have the RENDER_TYPE_MOVING flag set.
-    SceneObject* addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlagsCollection flags = MeshFlagsCollection());
+    // for LOD objects (MeshFlags::MESH_TYPE_LOD) we need to set LOD category. If not passed as parameter we try to get it from material if preset there
+    SceneObject* addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlagsCollection flags = MeshFlagsCollection(), int lodCategory = LOD_CATEGORY_UNUSED);
 
     // apply transform to all models of an object:
     void prepareGPUModels(SceneObject* obj, glm::mat4& baseTransform);

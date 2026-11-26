@@ -148,10 +148,11 @@ void Loader::init() {
     flags.setFlag(MeshFlags::MESH_TYPE_LOD);
     engine->mstore.loadMesh("test_multi_prim_lod.gltf", "Mesh", flags);
     int meshNum = 0;
-    auto loaded = mstore.getMeshFileByID("Mesh"); // ensure we can retrieve the mesh file by ID
-    auto meshInfo = mstore.getGPUMeshInfo(loaded->allMeshes[meshNum].meshIndex);
-    const auto meshMetadata = mstore.getMeshMetadata(loaded->allMeshes[meshNum].meshIndex);
-    Log("Loaded mesh: " << loaded->id << ", mesh index: " << loaded->allMeshes[meshNum].meshIndex.asSize() << ", global mesh index: " << static_cast<uint32_t>(meshInfo->index) << ", material index: " << meshInfo->material.asSize() << std::endl);
+    MeshFile* loaded = mstore.getMeshFileByID("Mesh"); // ensure we can retrieve the mesh file by ID
+    MeshInfoIndex meshIndex = loaded->byName("Sphere").meshIndex;
+    auto meshInfo = mstore.getGPUMeshInfo(meshIndex);
+    const auto meshMetadata = mstore.getMeshMetadata(meshIndex);
+    Log("Loaded from mesh file: " << loaded->id << ", mesh index: " << loaded->allMeshes[meshNum].meshIndex.asSize() << ", global mesh index: " << static_cast<uint32_t>(meshInfo->index) << ", material index: " << meshInfo->material.asSize() << std::endl);
     Log("Mesh metadata: vertices " << meshMetadata->vertices.size() << " indices: " << meshMetadata->indices.size() << std::endl);
     Log("Mesh meshlets: " << meshMetadata->meshletsForMesh.meshlets.size() << std::endl);
 
@@ -161,6 +162,8 @@ void Loader::init() {
     // add mesh vertices to line shader for debug display:
     vector<LineDef> lines;
     //Util::drawMeshAsLines(lines, meshMetadata->vertices, meshMetadata->indices, Colors::Yellow);
+    GPUMaterial* mat = engine->mstore.getGPUMaterial(meshInfo->material);
+    mat->lod_category = LOD_CATEGORY_SMALL_GRASS;
     SceneObject* object = engine->mstore.addObject(meshInfo->index, vec3(0.0f, 0.0f, 0.0f), flags);
     //SceneObject* object2 = engine->mstore.addObject(meshInfo->index, vec3(20.1f, 0.2f, 0.3f));
     // disable first object:
@@ -174,7 +177,7 @@ void Loader::init() {
     //object->pos = vec3(object->pos.x-3, object->pos.y, object->pos.z);
     //object2->flags.setFlag(MeshFlags::MESHLET_DEBUG_COLORS);
     mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
-    GPUModel* gpuModel = engine->mstore.getGPUModel(object->index);
+    GPUModel* gpuModel = engine->mstore.getGPUModel(object);
     //GPUModel* gpuModel2 = engine->mstore.getGPUModel(object2->index);
     //gpuModel2->material_lod_category = 42;
 
@@ -183,7 +186,6 @@ void Loader::init() {
     //object2->prepareGPUModel(gpuModel2, baseTransform);
 
     // debug info material:
-    GPUMaterial* mat = engine->mstore.getGPUMaterial(meshInfo->material);
     Util::debugMaterial(&engine->mstore, meshInfo->material);
 
     GPUMeshInfo* gpuMeshInfo = engine->mstore.getGPUMeshInfo(gpuModel->meshNumber);
@@ -287,7 +289,7 @@ void Loader::prepareFrame(FrameResources* fr)
         //object->enabled = false;
     }
     engine->shaders.lineShader.clearLocalLines(tr);
-    engine->mstore.debugGraphics(tr, true, true, false, false);
+    engine->mstore.debugGraphics(tr, true, false, false, false);
 
 
     // cube

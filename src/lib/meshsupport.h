@@ -114,7 +114,7 @@ struct GPUModel {
     glm::mat4 model; // model to world transform, includes position, rotation and scale
     uint32_t flags; // MODEL_RENDER_FLAG_* , see pbrShader.h
 	MeshInfoIndex meshNumber; // link to MeshInfo
-	uint32_t material_lod_category;
+	int material_lod_category = LOD_CATEGORY_UNUSED;
     MaterialIndex materialIndex; // index into global material array TODO: seems unused, remove this field
     ModelIndex next = ModelIndex::invalid(); // next primitive (== -1 on GPU side)
 	float pad0;
@@ -166,7 +166,7 @@ struct GPUMaterial {
 	float alphaMaskCutoff;
 	float emissiveStrength;
 
-	uint32_t lod_category;
+	uint32_t lod_category = LOD_CATEGORY_UNUSED; // preset lod category to unused, so we can detect that it has not been set by application
 	uint32_t pad0;
 
 	// texture coordinate sets, 0 or 1

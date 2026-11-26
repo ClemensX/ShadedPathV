@@ -34,6 +34,7 @@
 #define LOD_CATEGORY_SMALL_GRASS 1
 #define LOD_CATEGORY_SIMPLE_STONE 2
 #define LOD_CATEGORY_INVISIBLE 100 // used to mark objects too far away to render
+#define LOD_CATEGORY_UNUSED 101 // used to mark unset category in model and material
 
 #ifdef __cplusplus
 

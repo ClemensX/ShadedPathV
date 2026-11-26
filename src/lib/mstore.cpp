@@ -153,6 +153,7 @@ MeshFile* MStore::loadMesh(std::string filename, std::string id, MeshFlagsCollec
 	}
 	if (flags.hasFlag(MeshFlags::MESH_TYPE_LOD)) {
 		collectLodInfos(mfile);
+        assert(mfile->lodInfos.size() > 0);
 	}
 	return mfile;
 }
@@ -186,7 +187,10 @@ bool namesSimilar(const std::string& name1, const std::string& name2)
 void MStore::collectLodInfos(MeshFile* mfile)
 {
 	// 2 meshes is the absolute minimium to be considered LOD meshes
-	if (mfile->mainMeshes.size() < 2) return;
+	if (mfile->mainMeshes.size() < 2) {
+        Error("MStore::collectLodInfos: Mesh file " + mfile->filename + " has less than 2 main meshes, cannot create LOD info");
+		return;
+	}
     struct NameIndexPair {
         std::string name;
         int index;
@@ -331,6 +335,7 @@ void MStore::collectLodInfos(MeshFile* mfile)
 			assert(meshIndex != MeshInfoIndex::invalid());
 			GPUMeshInfo* minfo = getGPUMeshInfo(meshIndex);
             GPUMaterial* material = getGPUMaterial(minfo->material);
+            assert(material->lod_category == LOD_CATEGORY_UNUSED);
             for (int i = 0; i < 10; i++) {
                 material->lodInfo.lodMeshInfoIndex[i] = lodInfo->meshIndex[i];
             }
@@ -508,6 +513,7 @@ ModelIndex MStore::getModelIndexForMesh(SceneObject* obj, MeshInfoIndex meshInde
 	return ModelIndex();
 }
 
+// TODO: rework access - users might easily get the wrong model (calling getGPUModel instead of getGPUMovingModel)
 GPUModel* MStore::getGPUModel(ModelIndex index) {
 	return engine->globalRendering.gpuMemory.getElementAddress<GPUModel>(BufferType::Models, index.asSize());
 }
@@ -679,7 +685,7 @@ void MStore::updateMovingModelParams(SceneObject* so)
 	}
 }
 
-SceneObject* MStore::addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlagsCollection flags) {
+SceneObject* MStore::addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlagsCollection flags, int lodCategory) {
 	auto maxMeshNumber = engine->globalRendering.gpuMemory.getElementCount(BufferType::MeshInfos) - 1;
     auto mNum = mesh_index.asSize();
 	if (mNum < 0 || mNum > maxMeshNumber) {
@@ -717,7 +723,19 @@ SceneObject* MStore::addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlag
 		// initialize model instance:
 		*model = GPUModel{};
 		model->meshNumber = mesh_index;
-        //model->flags = flags.;
+		if (flags.hasFlag(MeshFlags::MESH_TYPE_LOD)) {
+            // if LOD category is set by caller we just use it (disregarding any LOD category set in the material)
+			if (lodCategory != LOD_CATEGORY_UNUSED) {
+				model->material_lod_category = lodCategory;
+			} else {
+				// we try to get LOD category from the material of the mesh, if it is pre-set there
+                GPUMaterial* material = getGPUMaterial(meshInfo->material);
+				if (material->lod_category != LOD_CATEGORY_UNUSED) {
+					model->material_lod_category = material->lod_category;
+				}
+				else Error("MStore::addObject: LOD category not set in material or by caller");
+			}
+		}
         // only set the first model index to the scene object, subsequent models will be linked via meshInfo->next
 		if (!obj->index.isValid()) obj->index = modelIndex;
 		if (flags.hasFlag(MeshFlags::RENDER_TYPE_MOVING)) {
