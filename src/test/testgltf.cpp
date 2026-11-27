@@ -426,7 +426,7 @@ TEST_F(GLTFParserTest, MultiMesh_TwoPartTree) {
     EXPECT_EQ(model->meshNumber, meshInfo->index) << "Model's mesh index should match first primitive";
     ASSERT_TRUE(model->next.isValid()) << "Model should have next primitive";
     // get next stationary model:
-    GPUModel* model2 = mstore.getGPUModel(model->next);
+    GPUModel* model2 = mstore.getGPUModel(object, model->next);
     EXPECT_EQ(model2->meshNumber, meshInfo2->index) << "Second model's mesh index should match second primitive";
 
     // check transform:

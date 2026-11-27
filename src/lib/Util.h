@@ -281,7 +281,6 @@ public:
     // includes: Meshes, MeshCollections, DynamicModelUBO, Meshlet info, GPU addresses
     void logGPUStructuresMarkdown(std::string filename = "");
 
-    static void debugModels(MStore* mstore);
     static void debugMaterial(MStore* mstore, MaterialIndex materialIndex);
 
     // UI helpers

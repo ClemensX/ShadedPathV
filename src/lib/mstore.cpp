@@ -1459,3 +1459,12 @@ void MStore::debugListMeshes()
         Log("Mesh " << i << ": " << meta->name << ", vertices: " << meta->vertices.size() << ", indices: " << meta->indices.size() << ", meshlets: " << meta->meshletsForMesh.meshlets.size() << endl);
 	}
 }
+
+void MStore::debugStationaryModels() {
+	int usedModelCount = getUsedStationaryModelCount();
+	for (int i = 0; i < usedModelCount; ++i) {
+		GPUModel* model = getGPUModel(ModelIndex{ static_cast<uint32_t>(i) });
+		Log("GPUModel[" << i << "]: meshIndex=" << model->meshNumber.asSize() << ", flags=" << model->flags << std::endl);
+	}
+}
+

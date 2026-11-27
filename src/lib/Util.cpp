@@ -1691,14 +1691,6 @@ void Util::drawMeshAsLines(std::vector<LineDef>& lines, const std::vector<PBRVer
     }
 }
 
-void Util::debugModels(MStore* mstore) {
-    int usedModelCount = mstore->getUsedStationaryModelCount();
-    for (int i = 0; i < usedModelCount; ++i) {
-        GPUModel* model = mstore->getGPUModel(ModelIndex{ static_cast<uint32_t>(i) });
-        Log("GPUModel[" << i << "]: meshIndex=" << model->meshNumber.asSize() << ", flags=" << model->flags << std::endl);
-    }
-}
-
 void Util::debugMaterial(MStore* mstore, MaterialIndex materialIndex) {
     GPUMaterial* material = mstore->getGPUMaterial(materialIndex);
     Log("GPUMaterial[" << materialIndex.asSize() << "]: baseColorTextureSet=" << material->baseColorTextureSet);

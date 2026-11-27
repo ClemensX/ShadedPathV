@@ -488,7 +488,7 @@ void SceneEditor::buildCustomUI() {
         ImGui::BeginChild("AvailableObjectList", pickerSize, true, ImGuiWindowFlags_HorizontalScrollbar);
         for (int i = 0; i < static_cast<int>(displayParams.stationaryObjects.size()); ++i) {
             SceneObject* so = &displayParams.stationaryObjects[i];
-            GPUModel* model = engine->mstore.getGPUModel(so->index);
+            GPUModel* model = engine->mstore.getGPUModel(so);
             int idx = i;
             string pos = std::to_string(so->pos.x) + ", " + std::to_string(so->pos.y) + ", " + std::to_string(so->pos.z);
             MeshFile meshFile;
@@ -549,7 +549,7 @@ void SceneEditor::buildCustomUI() {
         for (int i = 0; i < static_cast<int>(displayParams.movingObjects.size()); ++i) {
             auto* so = &displayParams.movingObjects[i];
             string pos = std::to_string(so->pos.x) + ", " + std::to_string(so->pos.y) + ", " + std::to_string(so->pos.z);
-            GPUModel* model = engine->mstore.getGPUMovingModel(so->index);
+            GPUModel* model = engine->mstore.getGPUModel(so);
 
             MeshFile meshFile;
             MeshFileEntry meshFileEntry;
@@ -583,7 +583,7 @@ void SceneEditor::buildCustomUI() {
             so->scale = glm::vec3(scl);
 
             // live GPU update (no re-upload button)
-            GPUModel* gpuModel = engine->mstore.getGPUMovingModel(so->index);
+            GPUModel* gpuModel = engine->mstore.getGPUModel(so);
             auto meshIndex = gpuModel->meshNumber;
             //mat4 baseTransform = engine->mstore.getGPUMeshInfo(meshIndex)->baseTransform;
             glm::mat4 base(1.0f);
@@ -822,9 +822,7 @@ void SceneEditor::addObjectToScene(int meshFileIndex, bool moving)
         object->scale = vec3(1.0f);
 
         mat4 baseTransform = mat4(1.0f);
-        GPUModel* gpuModel = moving
-            ? engine->mstore.getGPUMovingModel(object->index)
-            : engine->mstore.getGPUModel(object->index);
+        GPUModel* gpuModel = engine->mstore.getGPUModel(object);
 
         engine->mstore.prepareGPUModels(object, baseTransform);
 
@@ -852,7 +850,7 @@ void SceneEditor::redoAllStationaryObjects()
     int num = engine->mstore.getSceneObjectCount();
     for (int i = 0; i < num; ++i) {
         SceneObject* so = engine->mstore.getSceneObject(i);
-        GPUModel* gpuModel = engine->mstore.getGPUModel(so->index);
+        GPUModel* gpuModel = engine->mstore.getGPUModel(so);
         mat4 baseTransform = mat4(1.0); // get from gltf later
         engine->mstore.prepareGPUModels(so, baseTransform);
         engine->globalRendering.gpuMemory.updateElement(BufferType::Models, *gpuModel, so->index.raw());
@@ -866,7 +864,7 @@ void SceneEditor::redoAllMovingObjects()
     int num = engine->mstore.getMovingSceneObjectCount();
     for (int i = 0; i < num; ++i) {
         SceneObject* so = engine->mstore.getMovingSceneObject(i);
-        GPUModel* gpuModel = engine->mstore.getGPUMovingModel(so->index);
+        GPUModel* gpuModel = engine->mstore.getGPUModel(so);
         mat4 baseTransform = mat4(1.0); // get from gltf later
         engine->mstore.prepareGPUModels(so, baseTransform);
         engine->globalRendering.gpuMemory.updateElement(BufferType::ModelsMoving, *gpuModel, so->index.raw());
@@ -986,7 +984,7 @@ void SceneEditor::saveSceneToFile(const std::string& sceneFilePathName)
     const int stationaryCount = engine->mstore.getSceneObjectCount();
     for (uint32_t i = 0; i < stationaryCount; ++i) {
         SceneObject* so = engine->mstore.getSceneObject(i);
-        GPUModel* model = engine->mstore.getGPUModel(so->index);
+        GPUModel* model = engine->mstore.getGPUModel(so);
 
         MeshFile meshFile;
         MeshFileEntry meshFileEntry;
@@ -1005,7 +1003,7 @@ void SceneEditor::saveSceneToFile(const std::string& sceneFilePathName)
     const int movingCount = engine->mstore.getMovingSceneObjectCount();
     for (uint32_t i = 0; i < movingCount; ++i) {
         SceneObject* so = engine->mstore.getMovingSceneObject(i);
-        GPUModel* model = engine->mstore.getGPUMovingModel(so->index);
+        GPUModel* model = engine->mstore.getGPUModel(so);
 
         MeshFile meshFile;
         MeshFileEntry meshFileEntry;
@@ -1132,9 +1130,7 @@ void SceneEditor::loadSceneFromFile(const std::string& sceneFilePathName)
         object->scale = glm::vec3(scale);
 
         glm::mat4 baseTransform(1.0f);
-        GPUModel* gpuModel = moving
-            ? engine->mstore.getGPUMovingModel(object->index)
-            : engine->mstore.getGPUModel(object->index);
+        GPUModel* gpuModel = engine->mstore.getGPUModel(object);
 
         engine->mstore.prepareGPUModels(object, baseTransform);
 

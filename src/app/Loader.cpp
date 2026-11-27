@@ -238,7 +238,7 @@ void Loader::init() {
     engine->shaders.pbrShader.changeLightSource(frameParam, ls.color, ls.position);
     frameParam.intensity = 1.0f; // adjust sun light intensity
     engine->shaders.pbrShader.setFrameParam(frameParam, 0);
-    Util::debugModels(&engine->mstore);
+    engine->mstore.debugStationaryModels();
 
     // old
     engine->shaders.pbrShader.changeLightSource(ls.color, ls.position);

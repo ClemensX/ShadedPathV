@@ -45,9 +45,6 @@ public:
     }
     GPUMeshInfo* getGPUMeshInfo(MeshInfoIndex index) ;
     MeshInfoMetadata* getMeshMetadata(MeshInfoIndex index);
-    // get stationary GPUModel
-    GPUModel* getGPUModel(ModelIndex index);
-    GPUModel* getGPUMovingModel(ModelIndex index);
     // get first GPUModel - either from stationary or moving model array, depending on SceneObject flags
     GPUModel* getGPUModel(SceneObject* obj);
     // get GPUModel with given index - either from stationary or moving model array, depending on SceneObject flags
@@ -146,7 +143,12 @@ public:
     // output list of all moaded meshes
     void debugListMeshes();
     void debugListLodsOfFile(MeshFile* mfile);
+    void debugStationaryModels();
 private:
+    // get stationary GPUModel (internal - users should get model via SceneObject)
+    GPUModel* getGPUModel(ModelIndex index);
+    // get moving GPUModel (internal - users should get model via SceneObject)
+    GPUModel* getGPUMovingModel(ModelIndex index);
     size_t maxMeshes = 0; // maximum number of meshes that can be stored, set setLimits()
     std::optional<std::string> loadFile(std::string filename, std::vector<std::byte>& fileBuffer);
 
