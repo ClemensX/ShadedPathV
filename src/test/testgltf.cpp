@@ -508,14 +508,14 @@ TEST_F(GLTFParserTest, MultiMesh) {
 }
 
 // test gltf files with multiple objects and LOD details. One object has 2 primitives.
-TEST_F(GLTFParserTest, MultiMesh2) {
+TEST_F(GLTFParserTest, MultiMeshLOD) {
     MStore& mstore = engine->mstore;
     TextureStore& tstore = engine->textureStore;
 
     int numTextures = tstore.size();
 
     MeshFlagsCollection flags;
-    //flags.setFlag(MeshFlags::MESHLET_GENERATE);
+    flags.setFlag(MeshFlags::MESH_TYPE_LOD);
     // we do not set GENERATE: test should fail if meshlet data is not found
     engine->mstore.loadMesh("test_multi_prim_lod.gltf", "multi", flags);
     EXPECT_EQ(mstore.getMeshFiles().size(), 1) << "Expected 1 mesh file loaded";
@@ -524,6 +524,7 @@ TEST_F(GLTFParserTest, MultiMesh2) {
     EXPECT_EQ(meshFile->allMeshes.size(), 30) << "Expected 30 allMeshes in test_multi_prim_lod.gltf";
 
     ASSERT_TRUE(mstore.checkMeshletDataAvailable(meshFile)) << "Meshlet data needs to be pre-calculated for this test";
+    ASSERT_TRUE(meshFile->isLod()) << "Mesh file should be marked as LOD";
 
     // verify mesh names from the gltf file:
     EXPECT_EQ(meshFile->allMeshes[0].name, "Cylinder");
@@ -532,6 +533,13 @@ TEST_F(GLTFParserTest, MultiMesh2) {
     // we should have 2 main meshes, both with lod --> makes 30 meshes in total and 30 main meshes
     EXPECT_EQ(meshFile->mainMeshes.size(), 20) << "Expected 20 main meshes";
     EXPECT_EQ(meshFile->allMeshes.size(), 30) << "Expected 30 all meshes";
+
+    // object creation:
+    EXPECT_EQ(meshFile->lodInfos.size(), 2) << "Expected 2 LOD entries for the mesh file";
+    MeshInfoIndex meshIndex = meshFile->byName("Sphere").meshIndex;
+    GPUMeshInfo* meshInfo = mstore.getGPUMeshInfo(meshIndex);
+    SceneObject* object = mstore.addObject(meshIndex, vec3(0.0f, 0.0f, 0.0f), flags, LOD_CATEGORY_GENERAL);
+    EXPECT_EQ(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD), true) << "Object should have LOD flag set";
 }
 
 // test LOD definitions and handling

@@ -54,6 +54,7 @@ struct SceneEditorDisplayParams
     std::vector<SceneObject> movingObjects;
 
     // LOD edits are editor-only and are not saved or applied to the renderer.
+    bool lodMode = false;
     SceneObject* lodObject = nullptr;
     std::optional<std::pair<bool, int>> lodObjectKey; // moving flag and scene object index
     bool showLodObjectDialog = false;
@@ -108,6 +109,7 @@ private:
     void loadNewMeshFile(std::string meshFilePathName);
     void fillStationaryModels();
     void fillMovingModels();
+    void changeLodObject(SceneObject* object, std::pair<bool, int> key);
     void refreshLodObject();
     void redoAllStationaryObjects();
     void redoAllMovingObjects();

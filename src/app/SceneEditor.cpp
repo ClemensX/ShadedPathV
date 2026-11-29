@@ -450,6 +450,8 @@ void SceneEditor::buildCustomUI() {
         showAddObjectButtonInFileDialog = false;
         ImGui::OpenPopup("FileDialog");
     }
+    ImGui::SameLine();
+    ImGui::Checkbox("LOD mode", &displayParams.lodMode);
 
     bool loadedNewMeshFile = false;
     bool selectedObjectForAdding = false;
@@ -594,6 +596,7 @@ void SceneEditor::buildCustomUI() {
         }
     }
 
+    ImGui::BeginDisabled(!displayParams.lodMode);
     if (ImGui::CollapsingHeader("LOD", ImGuiTreeNodeFlags_None)) {
         vector<size_t> sortedLodDefinitions;
         for (size_t i = 0; i < displayParams.lodDefinitions.size(); ++i) {
@@ -698,7 +701,13 @@ void SceneEditor::buildCustomUI() {
             ImGui::PopID();
         }
     }
+    ImGui::EndDisabled();
     if (ImGui::BeginPopupModal("Select LOD object", &displayParams.showLodObjectDialog)) {
+        if (!displayParams.lodMode) {
+            displayParams.showLodObjectDialog = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::BeginDisabled(!displayParams.lodMode);
         ImGui::TextUnformatted("Choose a scene object:");
         ImGui::BeginChild("LodObjectList", ImVec2(0.0f, rowHeight * 10.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
         for (bool moving : { false, true }) {
@@ -715,9 +724,11 @@ void SceneEditor::buildCustomUI() {
                 const string label = to_string(i) + " " + meshFileEntry.name + " [" + to_string(meshFileEntry.meshIndex.asSize()) + "] " + pos;
                 const pair<bool, int> key{ moving, i };
                 ImGui::PushID(i);
-                if (ImGui::Selectable(label.c_str(), displayParams.lodObjectKey && *displayParams.lodObjectKey == key)) {
-                    displayParams.lodObjectKey = key;
-                    displayParams.lodObject = object;
+                const bool selected = displayParams.lodObjectKey && *displayParams.lodObjectKey == key;
+                if (ImGui::Selectable(label.c_str(), selected)) {
+                    if (!selected) {
+                        changeLodObject(object, key);
+                    }
                     displayParams.showLodObjectDialog = false;
                     ImGui::CloseCurrentPopup();
                 }
@@ -730,12 +741,14 @@ void SceneEditor::buildCustomUI() {
             displayParams.showLodObjectDialog = false;
             ImGui::CloseCurrentPopup();
         }
+        ImGui::EndDisabled();
         ImGui::EndPopup();
     }
     if (displayParams.showLodDefinitionsWindow) {
         const string definitions = formatLodDefinitions(displayParams.lodDefinitions);
         ImGui::SetNextWindowSize(ImVec2(750.0f, 500.0f), ImGuiCond_FirstUseEver);
         if (ImGui::Begin("C++ LOD Definitions", &displayParams.showLodDefinitionsWindow)) {
+            ImGui::BeginDisabled(!displayParams.lodMode);
             ImGui::TextWrapped("Replace the existing LOD category defines and LOD_ENTRIES_COUNT along with the arrays. "
                 "LOD_ENTRIES is indexed by category ID, so IDs must match their entry indices. "
                 "Non-ASCII and punctuation characters in macro names become underscores; rename categories if macros collide.");
@@ -745,6 +758,7 @@ void SceneEditor::buildCustomUI() {
             vector<char> text(definitions.begin(), definitions.end());
             text.push_back('\0');
             ImGui::InputTextMultiline("##LodCppDefinitions", text.data(), text.size(), ImVec2(-1.0f, -1.0f), ImGuiInputTextFlags_ReadOnly);
+            ImGui::EndDisabled();
         }
         ImGui::End();
     }
@@ -854,6 +868,12 @@ void SceneEditor::addObjectToScene(int meshFileIndex, bool moving)
     } else {
         redoAllStationaryObjects();
     }
+}
+
+void SceneEditor::changeLodObject(SceneObject* object, pair<bool, int> key)
+{
+    displayParams.lodObjectKey = key;
+    displayParams.lodObject = object;
 }
 
 void SceneEditor::refreshLodObject()

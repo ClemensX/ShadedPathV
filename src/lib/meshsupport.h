@@ -287,6 +287,9 @@ struct MeshFile {
 		}
 		return &lodVector[primLevel];
 	}
+	bool isLod() {
+        return lodInfos.size() > 0;
+	}
 	//LodMeshInfoMetadata lod;
 	//std::vector<LodMeshInfoMetadata> lodInfos;
 };
