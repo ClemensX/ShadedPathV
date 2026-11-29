@@ -54,13 +54,13 @@ struct SceneEditorDisplayParams
     std::vector<SceneObject> movingObjects;
 
     // LOD edits are editor-only and are not saved or applied to the renderer.
-    MeshFile* lodObject = nullptr;
-    std::string lodObjectId;
+    SceneObject* lodObject = nullptr;
+    std::optional<std::pair<bool, int>> lodObjectKey; // moving flag and scene object index
     bool showLodObjectDialog = false;
     bool showLodDefinitionsWindow = false;
     std::vector<SceneEditorLodDefinition> lodDefinitions;
     size_t selectedLodDefinition = 0;
-    std::unordered_map<std::string, size_t> lodObjectCategories;
+    std::map<std::pair<bool, int>, size_t> lodObjectCategories;
 
     // stationary objects re-upload:
     bool reuploadStationaryObjects = false;
@@ -108,6 +108,7 @@ private:
     void loadNewMeshFile(std::string meshFilePathName);
     void fillStationaryModels();
     void fillMovingModels();
+    void refreshLodObject();
     void redoAllStationaryObjects();
     void redoAllMovingObjects();
     void initSunRays();

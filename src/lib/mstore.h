@@ -87,6 +87,9 @@ public:
     // for LOD objects (MeshFlags::MESH_TYPE_LOD) we need to set LOD category. If not passed as parameter we try to get it from material if preset there
     SceneObject* addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlagsCollection flags = MeshFlagsCollection(), int lodCategory = LOD_CATEGORY_UNUSED);
 
+    // Remove scene objects and reset their model buffers; previously returned object pointers become invalid.
+    void clearSceneObjects();
+
     // apply transform to all models of an object:
     void prepareGPUModels(SceneObject* obj, glm::mat4& baseTransform);
 

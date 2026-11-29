@@ -33,6 +33,37 @@ protected:
     }
 };
 
+TEST_F(GLTFParserTest, ClearSceneObjectsResetsModelsAndAllowsReplacement) {
+    MStore& store = engine->mstore;
+    MeshFile* meshFile = store.loadMesh("cube_single.gltf", "SceneResetTest");
+    ASSERT_NE(meshFile, nullptr);
+    ASSERT_FALSE(meshFile->allMeshes.empty());
+    const MeshInfoIndex meshIndex = meshFile->allMeshes[0].meshIndex;
+    MeshFlagsCollection movingFlags;
+    movingFlags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+    ASSERT_NE(store.addObject(meshIndex, glm::vec3(1.0f)), nullptr);
+    ASSERT_NE(store.addObject(meshIndex, glm::vec3(2.0f), movingFlags), nullptr);
+    ASSERT_EQ(store.getSceneObjectCount(), 1u);
+    ASSERT_EQ(store.getMovingSceneObjectCount(), 1u);
+
+    store.clearSceneObjects();
+    EXPECT_EQ(store.getSceneObjectCount(), 0u);
+    EXPECT_EQ(store.getMovingSceneObjectCount(), 0u);
+    auto& memory = engine->globalRendering.gpuMemory;
+    EXPECT_EQ(memory.getElementCount(BufferType::Models), 0u);
+    EXPECT_EQ(memory.getElementCount(BufferType::ModelsMoving), 0u);
+    EXPECT_EQ(memory.getElementCount(BufferType::ModelsParam), 0u);
+
+    ASSERT_NE(store.addObject(meshIndex, glm::vec3(3.0f)), nullptr);
+    ASSERT_NE(store.addObject(meshIndex, glm::vec3(4.0f), movingFlags), nullptr);
+    EXPECT_EQ(store.getSceneObjectCount(), 1u);
+    EXPECT_EQ(store.getMovingSceneObjectCount(), 1u);
+    EXPECT_EQ(store.getSceneObject(0)->pos, glm::vec3(3.0f));
+    EXPECT_EQ(store.getMovingSceneObject(0)->pos, glm::vec3(4.0f));
+    EXPECT_EQ(store.getGPUModel(store.getSceneObject(0))->meshNumber, meshIndex);
+    EXPECT_EQ(store.getGPUModel(store.getMovingSceneObject(0))->meshNumber, meshIndex);
+}
+
 class GLTF_OLD : public WorkingDirectoryTest {
 protected:
     ShadedPathEngine* engine = nullptr;

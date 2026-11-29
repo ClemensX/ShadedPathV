@@ -550,8 +550,17 @@ SceneObject* MStore::getMovingSceneObject(int32_t index) {
 	return &movingSceneObjects[index];
 }
 
+void MStore::clearSceneObjects() {
+	sceneObjects.clear();
+	movingSceneObjects.clear();
+	auto& gpuMemory = engine->globalRendering.gpuMemory;
+	gpuMemory.resetElementCount(BufferType::Models);
+	gpuMemory.resetElementCount(BufferType::ModelsMoving);
+	gpuMemory.resetElementCount(BufferType::ModelsParam);
+}
+
 SceneObject* MStore::addSceneObject() {
-    size_t index = sceneObjects.size();
+	size_t index = sceneObjects.size();
     sceneObjects.emplace_back();
     auto so = &sceneObjects[index];
 	return so;
