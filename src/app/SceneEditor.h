@@ -15,6 +15,10 @@ struct SceneEditorDisplayParams
 {
     SceneEditorDisplayParams();
 
+    std::string statusError;
+    double statusErrorUntil = 0.0;
+    double statusErrorDuration = 10.0; // seconds
+
     bool showGrid = true;
     bool showWireframe = false;
     bool showSunDirBeam = false;
@@ -135,4 +139,8 @@ private:
     void advanceSunRays(float deltaSeconds, const BoundingBox& simulationBox);
     LineDef createRandomSunRay(const BoundingBox& box) const;
     static bool isInsideBox(const glm::vec3& p, const BoundingBox& box);
+    void ErrorTimed(const std::string& msg) {
+        displayParams.statusError = msg;
+        displayParams.statusErrorUntil = ImGui::GetTime() + displayParams.statusErrorDuration;
+    }
 };

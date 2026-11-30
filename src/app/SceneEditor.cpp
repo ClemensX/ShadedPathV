@@ -361,6 +361,15 @@ bool SceneEditor::showFileDialog(bool& loadedNewMeshFile, bool& selectedObjectFo
 }
 
 void SceneEditor::buildCustomUI() {
+    if (!displayParams.statusError.empty()) {
+        if (ImGui::GetTime() < displayParams.statusErrorUntil) {
+            ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f),
+                "%s", displayParams.statusError.c_str());
+        }
+        else {
+            displayParams.statusError.clear();
+        }
+    }
     if (ImGui::CollapsingHeader("Display Tweaks", ImGuiTreeNodeFlags_None))
     {
         ImGui::Checkbox("Sun Beams", &displayParams.showSunBeams);
@@ -837,7 +846,7 @@ void SceneEditor::addObjectToScene(int meshFileIndex, bool moving)
             return;
         }
 
-        SceneObject* object = engine->mstore.addObject(meshInfo->index, vec3(0.0f, 0.0f, 0.0f), flags);
+        SceneObject* object = engine->mstore.addObject(meshInfo->index, vec3(0.0f, 0.0f, 0.0f), flags, LOD_CATEGORY_GENERAL);
         if (object == nullptr) {
             Error("SceneEditor::addObjectToScene: failed to add object");
             return;
@@ -872,6 +881,25 @@ void SceneEditor::addObjectToScene(int meshFileIndex, bool moving)
 
 void SceneEditor::changeLodObject(SceneObject* object, pair<bool, int> key)
 {
+    // we need the LOD info from file, but individual objects should not be in LOD mode as we want to simulate LOD display by placing the different LOD meshes in the scene
+    // get file from the object, check if it has LOD flag, and if so, set the displayParams.lodObject to this object
+    GPUModel* gpuModel = engine->mstore.getGPUModel(object);
+    MeshFile* meshFile = engine->mstore.getMeshFileForMesh(gpuModel->meshNumber);
+    assert(meshFile != nullptr);
+    if (!meshFile->flags.hasFlag(MeshFlags::MESH_TYPE_LOD)) {
+        ErrorTimed("SceneEditor::changeLodObject: object was not loaded from a LOD mesh file");
+        return;
+    }
+    if (!meshFile->isLod()) {
+        ErrorTimed("SceneEditor::changeLodObject: mesh file of object does not have LOD info");
+        return;
+    }
+    LodMeshInfoMetadata* lodInfo = meshFile->getLodInfoByMeshIndex(gpuModel->meshNumber);
+    Log("SceneEditor::changeLodObject: selected object has LOD info: " << lodInfo->lodLevels[0] << std::endl);
+    for (size_t i = 0; i < 10; ++i) {
+        Log("LOD level " << i << ": mesh index " << lodInfo->meshIndex[i].asSize() << std::endl);
+    }
+
     displayParams.lodObjectKey = key;
     displayParams.lodObject = object;
 }
@@ -925,6 +953,9 @@ void SceneEditor::loadNewMeshFile(string meshFilePathName)
 {
     MeshFlagsCollection flags;
     flags.setFlag(MeshFlags::MESHLET_GENERATE);
+    if (displayParams.lodMode) {
+        flags.setFlag(MeshFlags::MESH_TYPE_LOD);
+    }
     engine->mstore.loadMesh(meshFilePathName, flags);
     reInitPBRGraphics(true);
 }

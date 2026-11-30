@@ -21,6 +21,13 @@ public:
     // check pre-existing id or filename, return pointer to MeshFile if found, nullptr if not found 
     MeshFile* checkMeshFile(std::string filename, std::string);
 
+    // get mesh file a mesh is loaded from:
+    MeshFile* getMeshFileForMesh(MeshInfoIndex meshIndex) {
+        MeshInfoMetadata* meshInfo = getMeshMetadata(meshIndex);
+        MeshFile* meshFile = &meshFiles[meshInfo->meshFileIndex];
+        return meshFile;
+    }
+
     int32_t loadedMeshFileCount() const {
         return static_cast<int32_t>(meshFiles.size());
     }

@@ -287,6 +287,21 @@ struct MeshFile {
 		}
 		return &lodVector[primLevel];
 	}
+    LodMeshInfoMetadata* getLodInfoByMeshIndex(MeshInfoIndex meshIndex) {
+        for (int mainMeshIndex = 0; mainMeshIndex < lodInfos.size(); mainMeshIndex++) {
+            auto& lodVector = lodInfos[mainMeshIndex];
+            for (int primLevel = 0; primLevel < lodVector.size(); primLevel++) {
+                auto& lodInfo = lodVector[primLevel];
+                for (int i = 0; i < 10; i++) {
+                    if (lodInfo.meshIndex[i] == meshIndex) {
+                        return &lodInfo;
+                    }
+                }
+            }
+        }
+        Error("MeshFile::getLodInfoByMeshIndex: MeshInfoIndex not found: " + std::to_string(meshIndex.asSize()));
+        return nullptr;
+    }
 	bool isLod() {
         return lodInfos.size() > 0;
 	}

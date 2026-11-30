@@ -581,7 +581,8 @@ TEST_F(GLTFParserTest, LOD_Parsing) {
     for (auto& entry : meshFile->mainMeshes) {
         GPUMeshInfo* mi = const_cast<GPUMeshInfo*>(mstore.getGPUMeshInfo(entry.meshIndex));
         MeshInfoMetadata* md = mstore.getMeshMetadata(entry.meshIndex);
-        //ASSERT_NE(mi, nullptr);
+        LodMeshInfoMetadata* lodInfo = meshFile->getLodInfoByMeshIndex(entry.meshIndex);
+        ASSERT_NE(lodInfo, nullptr);
         //ASSERT_NE(md->lodInfo, nullptr);
     }
     // make sure LODs were gathered:
