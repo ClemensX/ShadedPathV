@@ -35,6 +35,21 @@ struct BoundingBoxCorners {
 class Util : public EngineParticipant
 {
 public:
+    // GB (float) <-> Bytes (utin64_t) conversion
+    static float bytesToGB(uint64_t bytes) {
+        return (float)bytes / (1024.0f * 1024.0f * 1024.0f);
+    }
+    static uint64_t gbToBytes(float gb) {
+        return (uint64_t)(gb * 1024.0f * 1024.0f * 1024.0f);
+    }
+    // pretty print an arbitrary byte length
+    static std::string bytesToString(uint64_t bytes) {
+        if (bytes < 1024) return std::to_string(bytes) + " B";
+        else if (bytes < 1024 * 1024) return std::to_string(bytes / 1024) + " KB";
+        else if (bytes < 1024 * 1024 * 1024) return std::to_string(bytes / (1024 * 1024)) + " MB";
+        else return std::to_string(bytes / (1024 * 1024 * 1024)) + " GB";
+    }
+
     // get bytes per pixel from vulkan image format
     uint32_t getBytesPerPixel(VkFormat format);
     bool isCompressedFormat(VkFormat format);

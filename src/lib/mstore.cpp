@@ -725,13 +725,15 @@ SceneObject* MStore::addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlag
 		ModelIndex modelIndex;
 		if (flags.hasFlag(MeshFlags::RENDER_TYPE_MOVING)) {
 			auto mIndex = engine->globalRendering.gpuMemory.getElementCount(BufferType::ModelsMoving);
-			if (mIndex >= engine->globalRendering.gpuMemory.getMaxElementCount(BufferType::ModelsMoving)) Error("MStore::addObject: Exceeded maximum number of moving models");
-            modelIndex = ModelIndex{ mIndex };
+			uint32_t maxObjects = engine->globalRendering.gpuMemory.getMaxElementCount(BufferType::ModelsMoving);
+			if (mIndex >= maxObjects) Error("MStore::addObject: Exceeded maximum number of moving models (" + to_string(maxObjects) + ")");
+			modelIndex = ModelIndex{ mIndex };
 			model = getGPUMovingModel(modelIndex);
 			modelParam = getGPUModelParam(modelIndex);
 		} else {
 			auto mIndex = engine->globalRendering.gpuMemory.getElementCount(BufferType::Models);
-			if (mIndex >= engine->globalRendering.gpuMemory.getMaxElementCount(BufferType::Models)) Error("MStore::addObject: Exceeded maximum number of stationary models");
+			uint32_t maxObjects = engine->globalRendering.gpuMemory.getMaxElementCount(BufferType::Models);
+			if (mIndex >= maxObjects) Error("MStore::addObject: Exceeded maximum number of stationary models (" + to_string(maxObjects) + ")");
 			modelIndex = ModelIndex{ mIndex };
 			model = getGPUModel(modelIndex);
 		}
@@ -1344,6 +1346,7 @@ void MStore::debugGraphics(FrameResources& fr, bool drawBoundingBox, bool drawVe
     // iterate through all moving objects:
     for (int i = 0; i < getMovingSceneObjectCount(); i++) {
 		SceneObject* so = getMovingSceneObject(i);
+        if (so->flags.hasFlag(MeshFlags::RENDER_DISABLE)) continue; // skip disabled objects
         debugGraphicsObject(so, fr, drawBoundingBox, drawVertices, drawNormals, drawMeshletBoundingBoxes, colorVertices, colorNormal, colorBoxes, normalLineLength);
 	}
 }

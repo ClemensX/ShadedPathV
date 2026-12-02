@@ -121,7 +121,7 @@ public:
     // set max number of collections allowed
     ShadedPathEngine& setMaxCollections(uint64_t mc) { fii(); MaxCollections = mc; return *this; }
     // set mesh storage size in GB
-    ShadedPathEngine& setMeshStorageSizeGB(float sizeGB) { fii(); meshStorageSize = 1024*1024*1024 * sizeGB; return *this; }
+    ShadedPathEngine& setMeshStorageSizeGB(float sizeGB) { fii(); meshStorageSize = Util::gbToBytes(sizeGB); return *this; }
     // enable texture reuse (can be set any time and applies for any texture loaded after this call)
     ShadedPathEngine& setTextureReuse(bool enable) { enableTextureReuse = enable; return *this; }
 

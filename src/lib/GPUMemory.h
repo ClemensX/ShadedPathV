@@ -251,7 +251,8 @@ public:
     {
         size = minAlign(size, 16);
         if (chunk->nextFreePos + size > chunk->size) {
-            Error("Global Rendering: out of global mesh storage memory. Increase in engine settings or allocate new chunk. Needed: " + std::to_string(chunk->nextFreePos + size) + ", available: " + std::to_string(chunk->size));
+            Error("Global Rendering: out of global mesh storage memory. Increase in engine settings or allocate new chunk. Needed: "
+                + Util::bytesToString(chunk->nextFreePos + size) + ", available: " + Util::bytesToString(chunk->size) + ", total available: " + Util::bytesToString(chunk->size));
         }
         uint64_t ret = chunk->nextFreePos;
         chunk->nextFreePos += size;

@@ -461,6 +461,12 @@ void SceneEditor::buildCustomUI() {
     }
     ImGui::SameLine();
     ImGui::Checkbox("LOD mode", &displayParams.lodMode);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!displayParams.lodMode);
+    if (ImGui::Button("View Side by Side")) {
+        viewLodSideBySide();
+    }
+    ImGui::EndDisabled();
 
     bool loadedNewMeshFile = false;
     bool selectedObjectForAdding = false;
@@ -900,6 +906,110 @@ void SceneEditor::changeLodObject(SceneObject* object, pair<bool, int> key)
 
     displayParams.lodObjectKey = key;
     displayParams.lodObject = object;
+    displayParams.firstLodMeshIndex = lodInfo->meshIndex[0];
+    assert(displayParams.firstLodMeshIndex != MeshInfoIndex::invalid()); // we must have at least one mesh in the LOD set
+}
+
+void SceneEditor::viewLodSideBySide()
+{
+    if (displayParams.lodObject == nullptr) {
+        ErrorTimed("View Side by Side: please select a LOD object first");
+        return;
+    }
+    GPUModel* selectedModel = engine->mstore.getGPUModel(displayParams.lodObject);
+    MeshFile* meshFile = engine->mstore.getMeshFileForMesh(selectedModel->meshNumber);
+    if (meshFile == nullptr || !meshFile->isLod()) {
+        ErrorTimed("View Side by Side: selected object has no LOD info");
+        return;
+    }
+    LodMeshInfoMetadata* lodInfo = meshFile->getLodInfoByMeshIndex(selectedModel->meshNumber);
+    if (lodInfo == nullptr || !lodInfo->meshIndex[0].isValid()) {
+        ErrorTimed("View Side by Side: selected object has no LOD meshes");
+        return;
+    }
+    const MeshInfoIndex lodMeshes[10] = {
+        lodInfo->meshIndex[0], lodInfo->meshIndex[1], lodInfo->meshIndex[2], lodInfo->meshIndex[3], lodInfo->meshIndex[4],
+        lodInfo->meshIndex[5], lodInfo->meshIndex[6], lodInfo->meshIndex[7], lodInfo->meshIndex[8], lodInfo->meshIndex[9] };
+    // bounding box over all primitives of a LOD mesh
+    auto meshBox = [&](MeshInfoIndex index, float& minX, float& maxX) {
+        minX = FLT_MAX;
+        maxX = -FLT_MAX;
+        while (index.isValid()) {
+            GPUMeshInfo* info = engine->mstore.getGPUMeshInfo(index);
+            minX = std::min(minX, info->boundingBox.min.x);
+            maxX = std::max(maxX, info->boundingBox.max.x);
+            index = info->next;
+        }
+    };
+
+    // create the preview objects, or reuse them if they already exist for this LOD set
+    const bool reuse = displayParams.lodPreviewFirstMesh == lodMeshes[0] && !displayParams.lodPreviewObjects.empty();
+    if (!reuse) {
+        displayParams.lodPreviewObjects.clear();
+        MeshFlagsCollection flags;
+        flags.setFlag(MeshFlags::MESHLET_GENERATE);
+        flags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+        for (int i = 0; i < 10; i++) {
+            if (!lodMeshes[i].isValid()) {
+                displayParams.lodPreviewObjects.push_back(-1);
+                continue;
+            }
+            SceneObject* object = engine->mstore.addObject(lodMeshes[i], vec3(0.0f), flags);
+            if (object == nullptr) {
+                ErrorTimed("View Side by Side: failed to create LOD object");
+                displayParams.lodPreviewObjects.clear();
+                return;
+            }
+            object->scale = vec3(1.0f);
+            displayParams.lodPreviewObjects.push_back(static_cast<int>(engine->mstore.getMovingSceneObjectCount()) - 1);
+        }
+        displayParams.lodPreviewFirstMesh = lodMeshes[0];
+    }
+
+    // disable all other moving objects, enable the preview ones
+    const size_t movingCount = engine->mstore.getMovingSceneObjectCount();
+    for (size_t i = 0; i < movingCount; i++) {
+        const bool isPreview = std::find(displayParams.lodPreviewObjects.begin(), displayParams.lodPreviewObjects.end(), static_cast<int>(i)) != displayParams.lodPreviewObjects.end();
+        SceneObject* so = engine->mstore.getMovingSceneObject(static_cast<int>(i));
+        if (isPreview) {
+            so->flags.clearFlag(MeshFlags::RENDER_DISABLE);
+        } else {
+            so->flags.setFlag(MeshFlags::RENDER_DISABLE);
+        }
+        ModelIndex mi = so->index;
+        while (mi.isValid()) {
+            GPUModel* model = engine->mstore.getGPUModel(so, mi);
+            if (isPreview) model->flags &= ~PBRShader::MODEL_RENDER_FLAG_DISABLE;
+            mi = model->next;
+        }
+    }
+
+    // LOD 0 is centered at x = 0, higher LODs follow along +x using their bounding box widths
+    const float gapFactor = 0.0f;
+    float previousRight = 0.0f;
+    float previousWidth = 0.0f;
+    bool first = true;
+    for (int i = 0; i < 10; i++) {
+        const int movingIndex = displayParams.lodPreviewObjects[i];
+        if (movingIndex < 0) continue;
+        float minX, maxX;
+        meshBox(lodMeshes[i], minX, maxX);
+        const float width = maxX - minX;
+        const float localCenter = (minX + maxX) * 0.5f;
+        float targetCenter = 0.0f;
+        if (first) {
+            first = false;
+            previousRight = width * 0.5f;
+        } else {
+            const float gap = gapFactor * std::max(width, previousWidth);
+            targetCenter = previousRight + gap + width * 0.5f;
+            previousRight = targetCenter + width * 0.5f;
+        }
+        previousWidth = width;
+        SceneObject* so = engine->mstore.getMovingSceneObject(movingIndex);
+        so->pos = vec3(targetCenter - localCenter, 0.0f, 0.0f);
+    }
+    redoAllMovingObjects();
 }
 
 void SceneEditor::refreshLodObject()
@@ -1145,6 +1255,8 @@ void SceneEditor::loadSceneFromFile(const std::string& sceneFilePathName)
     displayParams.lodObject = nullptr;
     displayParams.lodObjectKey.reset();
     displayParams.lodObjectCategories.clear();
+    displayParams.lodPreviewObjects.clear();
+    displayParams.lodPreviewFirstMesh = MeshInfoIndex::invalid();
     engine->mstore.clearSceneObjects();
     displayParams.stationaryObjects.clear();
     displayParams.movingObjects.clear();
