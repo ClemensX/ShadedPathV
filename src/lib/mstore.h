@@ -153,6 +153,8 @@ public:
     // output list of all moaded meshes
     void debugListMeshes();
     void debugListLodsOfFile(MeshFile* mfile);
+    // list one LOD Set (up to 10 LODs) and all meshes in it:
+    void debugListLodSet(LodMeshInfoMetadata* lodInfo);
     void debugStationaryModels();
 private:
     // get stationary GPUModel (internal - users should get model via SceneObject)

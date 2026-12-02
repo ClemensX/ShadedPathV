@@ -225,7 +225,6 @@ struct GPUFrameParam {
 // all info we need for lod handling, each MeshInfoMetadata links to this
 struct LodMeshInfoMetadata {
 	std::string basename;
-	int lodLevels[10] = { -1, -1, -1, -1, -1, -1, -1, -1, -1, -1 };
 	MeshInfoIndex meshIndex[10] = {MeshInfoIndex::invalid(), MeshInfoIndex::invalid(), MeshInfoIndex::invalid(), MeshInfoIndex::invalid(), MeshInfoIndex::invalid(), MeshInfoIndex::invalid(), MeshInfoIndex::invalid(), MeshInfoIndex::invalid(), MeshInfoIndex::invalid(), MeshInfoIndex::invalid()};
 };
 

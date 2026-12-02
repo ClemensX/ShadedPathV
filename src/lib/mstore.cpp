@@ -299,14 +299,13 @@ void MStore::collectLodInfos(MeshFile* mfile)
 		// we assume that meshes appear in decreasing detail in the gltf file, se we can just add them in natural order:
 		int nextLodIndex = -1;
 		for (int i = 0; i < 10; i++) {
-			if (lod->lodLevels[i] == -1) {
+			if (lod->meshIndex[i] == MeshInfoIndex::invalid()) {
 				// found unused slot: use it
 				nextLodIndex = i;
 				break;
 			}
 		}
 		if (nextLodIndex < 0) Error("MStore::collectLodInfos could not find index for LOD info");
-		lod->lodLevels[nextLodIndex] = nextLodIndex;
         lod->meshIndex[nextLodIndex] = entry.meshIndex;
 	}
 
@@ -350,11 +349,18 @@ void MStore::debugListLodsOfFile(MeshFile* mfile)
 		for (int prim = 0; prim < mfile->lodInfos[basevec].size(); prim++) {
 			LodMeshInfoMetadata* lodInfo = mfile->getLodInfo(basevec, prim);
 			Log("  base index " << basevec << " prim " << prim << " : \n");
-			for (int i = 0; i < 10; i++) {
-				if (lodInfo->lodLevels[i] != -1) {
-					Log("    LOD " << lodInfo->lodLevels[i] << " meshIndex " << lodInfo->meshIndex[i].asSize() << endl);
-				}
-			}
+			debugListLodSet(lodInfo);
+		}
+	}
+}
+
+void MStore::debugListLodSet(LodMeshInfoMetadata* lodInfo)
+{
+	for (int i = 0; i < 10; i++) {
+        MeshInfoIndex meshIndex = lodInfo->meshIndex[i];
+        string meshInfoText = (meshIndex != MeshInfoIndex::invalid()) ? std::to_string(meshIndex.asSize()) : "invalid";
+		if (meshIndex != MeshInfoIndex::invalid()) {
+			Log("    LOD [" << i << "] meshIndex " << meshInfoText << endl);
 		}
 	}
 }

@@ -895,10 +895,8 @@ void SceneEditor::changeLodObject(SceneObject* object, pair<bool, int> key)
         return;
     }
     LodMeshInfoMetadata* lodInfo = meshFile->getLodInfoByMeshIndex(gpuModel->meshNumber);
-    Log("SceneEditor::changeLodObject: selected object has LOD info: " << lodInfo->lodLevels[0] << std::endl);
-    for (size_t i = 0; i < 10; ++i) {
-        Log("LOD level " << i << ": mesh index " << lodInfo->meshIndex[i].asSize() << std::endl);
-    }
+    Log("SceneEditor::changeLodObject: selected object has LOD info: " << lodInfo->meshIndex[0].asSize() << std::endl);
+    engine->mstore.debugListLodSet(lodInfo);
 
     displayParams.lodObjectKey = key;
     displayParams.lodObject = object;
