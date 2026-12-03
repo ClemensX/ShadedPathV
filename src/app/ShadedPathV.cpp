@@ -21,6 +21,7 @@
 #include "Rocks.h"
 #include "Forest.h"
 #include "SceneEditor.h"
+#include "LODEditor.h"
 
 int mainOne(int argc, char* argv[]);
 int mainTwo(int argc, char* argv[]);
@@ -52,6 +53,7 @@ int mainOne(int argc, char* argv[])
     //Rocks app;
     //Forest app;
     //glbLodMerger app; // vr not supported
+    //LODEditor app;
     SceneEditor app;
 
     Log("main() start!\n");

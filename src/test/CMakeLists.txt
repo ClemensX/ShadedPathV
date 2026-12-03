@@ -19,7 +19,9 @@ add_executable(my_test
   test.cpp
   testgltf.cpp
   testSceneEditorLodDefinitions.cpp
+  testLODEditorLodDefinitions.cpp
   ../app/SceneEditorLodDefinitions.cpp
+  ../app/LODEditorLodDefinitions.cpp
   ${VULKAN_SHADERS}
 )
 include_directories("${PROJECT_SOURCE_DIR}/src/lib")

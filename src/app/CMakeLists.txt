@@ -81,6 +81,8 @@ add_executable(app
   glbLodMerger.cpp
   SceneEditor.cpp
   SceneEditorLodDefinitions.cpp
+  LODEditor.cpp
+  LODEditorLodDefinitions.cpp
   ShadedPathV.cpp
   ${VULKAN_SHADERS}
   ${SHADERINCLUDE_FILES}  # Add include files to the target

@@ -59,11 +59,8 @@ struct SceneEditorDisplayParams
 
     // LOD edits are editor-only and are not saved or applied to the renderer.
     bool lodMode = false;
-    SceneObject* lodObject = nullptr; // selected by user
-    MeshInfoIndex firstLodMeshIndex = MeshInfoIndex::invalid(); // first mesh in the LOD chain, only valif in LOD mode
+    SceneObject* lodObject = nullptr;
     std::optional<std::pair<bool, int>> lodObjectKey; // moving flag and scene object index
-    std::vector<int> lodPreviewObjects; // moving scene object indices created by 'View Side by Side'
-    MeshInfoIndex lodPreviewFirstMesh = MeshInfoIndex::invalid(); // LOD set the preview objects were created for
     bool showLodObjectDialog = false;
     bool showLodDefinitionsWindow = false;
     std::vector<SceneEditorLodDefinition> lodDefinitions;
@@ -118,7 +115,6 @@ private:
     void fillMovingModels();
     void changeLodObject(SceneObject* object, std::pair<bool, int> key);
     void refreshLodObject();
-    void viewLodSideBySide();
     void redoAllStationaryObjects();
     void redoAllMovingObjects();
     void initSunRays();
