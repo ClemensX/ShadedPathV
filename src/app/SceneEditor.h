@@ -37,6 +37,9 @@ struct SceneEditorDisplayParams
     bool addStationaryObjectToScene = false;
     bool addMovingObjectToScene = false;
     int selectedLoadedMeshFileLine = -1;
+    int selectedLoadedMeshLine = -1;
+    int requestedMeshFileLine = -1;
+    std::optional<MeshInfoIndex> requestedMeshIndex;
 
     // environment cube handling:
     bool showEnvCubeDialog = false;
@@ -108,7 +111,7 @@ private:
     void loadNewEnvCube(std::string textureFileName);
     GPUFrameParam frameParam;
     //void addObjectToScene(const ObjectParams& params);
-    void addObjectToScene(int meshFileIndex, bool moving);
+    void addObjectToScene(int meshFileIndex, bool moving, std::optional<MeshInfoIndex> meshIndex);
     bool showFileDialog(bool& loadedNewMeshFile, bool& selectedObjectForAdding, bool showAddObjectButton);
     void loadNewMeshFile(std::string meshFilePathName);
     void fillStationaryModels();

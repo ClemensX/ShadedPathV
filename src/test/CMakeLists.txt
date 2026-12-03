@@ -19,6 +19,7 @@ add_executable(my_test
   test.cpp
   testgltf.cpp
   testSceneEditorLodDefinitions.cpp
+  testSceneEditorMeshSelection.cpp
   testLODEditorLodDefinitions.cpp
   ../app/SceneEditorLodDefinitions.cpp
   ../app/LODEditorLodDefinitions.cpp

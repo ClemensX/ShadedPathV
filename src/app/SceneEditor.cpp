@@ -1,6 +1,7 @@
 ﻿#include "mainheader.h"
 #include "AppSupport.h"
 #include "SceneEditor.h"
+#include "SceneEditorMeshSelection.h"
 #include <random>
 
 using namespace std;
@@ -148,12 +149,12 @@ void SceneEditor::prepareFrame(FrameResources* fr)
 
     if (displayParams.addStationaryObjectToScene) {
         displayParams.addStationaryObjectToScene = false;
-        addObjectToScene(displayParams.selectedLoadedMeshFileLine, false);
+        addObjectToScene(displayParams.requestedMeshFileLine, false, displayParams.requestedMeshIndex);
     }
 
     if (displayParams.addMovingObjectToScene) {
         displayParams.addMovingObjectToScene = false;
-        addObjectToScene(displayParams.selectedLoadedMeshFileLine, true);
+        addObjectToScene(displayParams.requestedMeshFileLine, true, displayParams.requestedMeshIndex);
     }
     refreshLodObject();
 
@@ -265,9 +266,14 @@ bool SceneEditor::showFileDialog(bool& loadedNewMeshFile, bool& selectedObjectFo
             string filename = filesystem::path(meshFile.filename).filename().string();
             string label = filename + " [" + to_string(meshFile.allMeshes.size()) + "]";
 
+            ImGui::PushID(i);
             if (ImGui::Selectable(label.c_str(), displayParams.selectedLoadedMeshFileLine == i)) {
+                if (displayParams.selectedLoadedMeshFileLine != i) {
+                    displayParams.selectedLoadedMeshLine = -1;
+                }
                 displayParams.selectedLoadedMeshFileLine = i;
             }
+            ImGui::PopID();
         }
         ImGui::EndChild();
 
@@ -276,18 +282,49 @@ bool SceneEditor::showFileDialog(bool& loadedNewMeshFile, bool& selectedObjectFo
             displayParams.selectedLoadedMeshFileLine >= 0 &&
             displayParams.selectedLoadedMeshFileLine < static_cast<int>(meshFiles.size());
 
-        if (!hasMeshSelection) {
-            ImGui::BeginDisabled();
-        }
         if (showAddObjectButton) {
-            if (ImGui::Button("Add Object")) {
+            ImGui::TextUnformatted("Meshes in selected file:");
+            ImGui::BeginChild("LoadedFileMeshesList", listSize, true, ImGuiWindowFlags_HorizontalScrollbar);
+            if (hasMeshSelection) {
+                const auto& meshes = meshFiles[displayParams.selectedLoadedMeshFileLine].mainMeshes;
+                for (int i = 0; i < static_cast<int>(meshes.size()); ++i) {
+                    ImGui::PushID(i);
+                    const string label = meshes[i].name + " [" + to_string(meshes[i].meshIndex.asSize()) + "]";
+                    if (ImGui::Selectable(label.c_str(), displayParams.selectedLoadedMeshLine == i)) {
+                        displayParams.selectedLoadedMeshLine = i;
+                    }
+                    ImGui::PopID();
+                }
+            }
+            ImGui::EndChild();
+
+            const bool hasMeshes = hasMeshSelection && !meshFiles[displayParams.selectedLoadedMeshFileLine].mainMeshes.empty();
+            const bool hasSelectedMesh = hasMeshes && displayParams.selectedLoadedMeshLine >= 0 &&
+                displayParams.selectedLoadedMeshLine < static_cast<int>(meshFiles[displayParams.selectedLoadedMeshFileLine].mainMeshes.size());
+            ImGui::BeginDisabled(!hasMeshes);
+            if (ImGui::Button("Add All Meshes")) {
+                displayParams.requestedMeshFileLine = displayParams.selectedLoadedMeshFileLine;
+                displayParams.requestedMeshIndex.reset();
                 displayParams.fileDialogSelectedObjectForAddingDuringSession = true;
                 displayParams.showFileDialog = false;
                 ImGui::CloseCurrentPopup();
             }
-        }
-        if (showAddObjectButton) {
+            ImGui::EndDisabled();
             ImGui::SameLine();
+            ImGui::BeginDisabled(!hasSelectedMesh);
+            if (ImGui::Button("Add Selected Mesh")) {
+                displayParams.requestedMeshFileLine = displayParams.selectedLoadedMeshFileLine;
+                displayParams.requestedMeshIndex = meshFiles[displayParams.selectedLoadedMeshFileLine].mainMeshes[displayParams.selectedLoadedMeshLine].meshIndex;
+                displayParams.fileDialogSelectedObjectForAddingDuringSession = true;
+                displayParams.showFileDialog = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndDisabled();
+            ImGui::Separator();
+        }
+
+        if (!hasMeshSelection) {
+            ImGui::BeginDisabled();
         }
         if (ImGui::Button("Save Meshlet Data")) {
             MeshFile& selected = meshFiles[displayParams.selectedLoadedMeshFileLine];
@@ -319,6 +356,7 @@ bool SceneEditor::showFileDialog(bool& loadedNewMeshFile, bool& selectedObjectFo
             displayParams.files = Util::getFilesMatchingPattern(meshFolder, displayParams.filePattern);
 
             ImGui::Text("Mesh folder: %s", meshFolder.string().c_str());
+            ImGui::Checkbox("Load mesh file with LODs", &displayParams.lodMode);
             ImGui::Text("Choose a mesh file:");
             const ImVec2 pickerSize(0.0f, rowHeight * 10.0f);
 
@@ -649,7 +687,7 @@ void SceneEditor::reInitPBRGraphics(bool redoCommandBuffers)
     }
 }
 
-void SceneEditor::addObjectToScene(int meshFileIndex, bool moving)
+void SceneEditor::addObjectToScene(int meshFileIndex, bool moving, std::optional<MeshInfoIndex> selectedMeshIndex)
 {
     vector<MeshFile> meshFiles = engine->mstore.getMeshFiles();
     if (meshFileIndex < 0 || meshFileIndex >= static_cast<int>(meshFiles.size())) {
@@ -658,8 +696,9 @@ void SceneEditor::addObjectToScene(int meshFileIndex, bool moving)
     }
 
     const MeshFile& selectedFile = meshFiles[meshFileIndex];
-    if (selectedFile.allMeshes.empty()) {
-        Error("SceneEditor::addObjectToScene: selected mesh file has no allMeshes");
+    const auto selectedMeshes = selectSceneEditorMeshes(selectedFile, selectedMeshIndex);
+    if (!selectedMeshes) {
+        Error("SceneEditor::addObjectToScene: selected file has no matching main meshes");
         return;
     }
 
@@ -669,9 +708,7 @@ void SceneEditor::addObjectToScene(int meshFileIndex, bool moving)
         flags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
     }
 
-    // add all (major) mesh files to scene:
-    for (int i = 0; i < selectedFile.mainMeshes.size(); i++) {
-        const MeshInfoIndex meshIndex = selectedFile.mainMeshes[i].meshIndex;
+    for (const MeshInfoIndex meshIndex : *selectedMeshes) {
         GPUMeshInfo* meshInfo = engine->mstore.getGPUMeshInfo(meshIndex);
         if (meshInfo == nullptr) {
             Error("SceneEditor::addObjectToScene: failed to resolve mesh info");
