@@ -2,6 +2,7 @@
 #include "mainheader.h"
 #include "test.h"
 #include "TextureAnalyzer.h"
+#include "../app/SceneEditorMeshSelection.h"
 //#include <gtest/gtest.h>
 
 
@@ -540,6 +541,46 @@ TEST_F(GLTFParserTest, MultiMeshLOD) {
     GPUMeshInfo* meshInfo = mstore.getGPUMeshInfo(meshIndex);
     SceneObject* object = mstore.addObject(meshIndex, vec3(0.0f, 0.0f, 0.0f), flags, LOD_CATEGORY_GENERAL);
     EXPECT_EQ(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD), true) << "Object should have LOD flag set";
+}
+
+TEST_F(GLTFParserTest, SceneEditorLodSelectionCreatesObjectsWithCategory) {
+    MStore& store = engine->mstore;
+    MeshFlagsCollection loadFlags;
+    loadFlags.setFlag(MeshFlags::MESH_TYPE_LOD);
+    MeshFile* file = store.loadMesh("test_multi_prim_lod.gltf", "editor_lod", loadFlags);
+    ASSERT_NE(file, nullptr);
+    const auto selected = selectSceneEditorLodMeshes(*file, file->mainMeshes[1].meshIndex, LOD_CATEGORY_SIMPLE_STONE);
+    ASSERT_TRUE(selected);
+    ASSERT_EQ(selected->size(), 1u);
+    EXPECT_EQ(selected->front(), file->lodInfos[0][0].meshIndex[0]);
+    const auto all = selectSceneEditorLodMeshes(*file, std::nullopt, LOD_CATEGORY_SIMPLE_STONE);
+    ASSERT_TRUE(all);
+    EXPECT_EQ(all->size(), 2u);
+
+    for (bool moving : { false, true }) {
+        MeshFlagsCollection flags;
+        flags.setFlag(MeshFlags::MESH_TYPE_LOD);
+        if (moving) flags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+        SceneObject* object = store.addObject(selected->front(), vec3(0.0f), flags, LOD_CATEGORY_SIMPLE_STONE);
+        ASSERT_NE(object, nullptr);
+        mat4 base(1.0f);
+        store.prepareGPUModels(object, base);
+        int count = 0;
+        for (ModelIndex index = object->index; index.isValid();) {
+            GPUModel* model = store.getGPUModel(object, index);
+            EXPECT_EQ(model->material_lod_category, LOD_CATEGORY_SIMPLE_STONE);
+            EXPECT_NE(model->flags & PBRShader::MODEL_RENDER_FLAG_GPU_LOD, 0u);
+            index = model->next;
+            ++count;
+        }
+        EXPECT_EQ(count, 2);
+    }
+    MeshFlagsCollection simpleFlags;
+    SceneObject* simple = store.addObject(file->mainMeshes[1].meshIndex, vec3(0.0f), simpleFlags);
+    ASSERT_NE(simple, nullptr);
+    mat4 base(1.0f);
+    store.prepareGPUModels(simple, base);
+    EXPECT_EQ(store.getGPUModel(simple)->flags & PBRShader::MODEL_RENDER_FLAG_GPU_LOD, 0u);
 }
 
 // test LOD definitions and handling

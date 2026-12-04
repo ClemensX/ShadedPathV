@@ -149,12 +149,14 @@ void SceneEditor::prepareFrame(FrameResources* fr)
 
     if (displayParams.addStationaryObjectToScene) {
         displayParams.addStationaryObjectToScene = false;
-        addObjectToScene(displayParams.requestedMeshFileLine, false, displayParams.requestedMeshIndex);
+        addObjectToScene(displayParams.requestedMeshFileLine, false, displayParams.requestedMeshIndex,
+            displayParams.requestedLodObject, displayParams.requestedLodCategory);
     }
 
     if (displayParams.addMovingObjectToScene) {
         displayParams.addMovingObjectToScene = false;
-        addObjectToScene(displayParams.requestedMeshFileLine, true, displayParams.requestedMeshIndex);
+        addObjectToScene(displayParams.requestedMeshFileLine, true, displayParams.requestedMeshIndex,
+            displayParams.requestedLodObject, displayParams.requestedLodCategory);
     }
     refreshLodObject();
 
@@ -301,20 +303,61 @@ bool SceneEditor::showFileDialog(bool& loadedNewMeshFile, bool& selectedObjectFo
             const bool hasMeshes = hasMeshSelection && !meshFiles[displayParams.selectedLoadedMeshFileLine].mainMeshes.empty();
             const bool hasSelectedMesh = hasMeshes && displayParams.selectedLoadedMeshLine >= 0 &&
                 displayParams.selectedLoadedMeshLine < static_cast<int>(meshFiles[displayParams.selectedLoadedMeshFileLine].mainMeshes.size());
-            ImGui::BeginDisabled(!hasMeshes);
+            const bool hasLodInfo = hasMeshSelection && meshFiles[displayParams.selectedLoadedMeshFileLine].isLod();
+            if (!hasLodInfo) displayParams.addLodObject = false;
+            if (ImGui::RadioButton("Simple mesh object", !displayParams.addLodObject)) displayParams.addLodObject = false;
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!hasLodInfo);
+            if (ImGui::RadioButton("LOD object", displayParams.addLodObject)) displayParams.addLodObject = true;
+            ImGui::EndDisabled();
+            if (displayParams.addLodObject) {
+                const char* categoryName = "Select category";
+                for (const auto& category : displayParams.lodDefinitions) {
+                    if (category.id == displayParams.addLodCategory && sceneEditorLodCategoryValid(category.id)) {
+                        categoryName = category.name.c_str();
+                        break;
+                    }
+                }
+                if (ImGui::BeginCombo("LOD category", categoryName)) {
+                    for (const auto& category : displayParams.lodDefinitions) {
+                        if (!sceneEditorLodCategoryValid(category.id)) continue;
+                        ImGui::PushID(category.id);
+                        if (ImGui::Selectable(category.name.c_str(), displayParams.addLodCategory == category.id)) {
+                            displayParams.addLodCategory = category.id;
+                        }
+                        ImGui::PopID();
+                    }
+                    ImGui::EndCombo();
+                }
+            }
+            const std::optional<MeshInfoIndex> selectedIndex = hasSelectedMesh
+                ? std::optional<MeshInfoIndex>(meshFiles[displayParams.selectedLoadedMeshFileLine].mainMeshes[displayParams.selectedLoadedMeshLine].meshIndex)
+                : std::nullopt;
+            const bool canAddAll = hasMeshes && (!displayParams.addLodObject ||
+                selectSceneEditorLodMeshes(meshFiles[displayParams.selectedLoadedMeshFileLine], std::nullopt, displayParams.addLodCategory).has_value());
+            const bool canAddSelected = hasSelectedMesh && (!displayParams.addLodObject ||
+                selectSceneEditorLodMeshes(meshFiles[displayParams.selectedLoadedMeshFileLine], selectedIndex, displayParams.addLodCategory).has_value());
+            if (displayParams.addLodObject && (!canAddAll || (hasSelectedMesh && !canAddSelected))) {
+                ImGui::TextWrapped("LOD objects require a compatible category and all of its LOD levels for every primitive.");
+            }
+            ImGui::BeginDisabled(!canAddAll);
             if (ImGui::Button("Add All Meshes")) {
                 displayParams.requestedMeshFileLine = displayParams.selectedLoadedMeshFileLine;
                 displayParams.requestedMeshIndex.reset();
+                displayParams.requestedLodObject = displayParams.addLodObject;
+                displayParams.requestedLodCategory = displayParams.addLodCategory;
                 displayParams.fileDialogSelectedObjectForAddingDuringSession = true;
                 displayParams.showFileDialog = false;
                 ImGui::CloseCurrentPopup();
             }
             ImGui::EndDisabled();
             ImGui::SameLine();
-            ImGui::BeginDisabled(!hasSelectedMesh);
+            ImGui::BeginDisabled(!canAddSelected);
             if (ImGui::Button("Add Selected Mesh")) {
                 displayParams.requestedMeshFileLine = displayParams.selectedLoadedMeshFileLine;
-                displayParams.requestedMeshIndex = meshFiles[displayParams.selectedLoadedMeshFileLine].mainMeshes[displayParams.selectedLoadedMeshLine].meshIndex;
+                displayParams.requestedMeshIndex = selectedIndex;
+                displayParams.requestedLodObject = displayParams.addLodObject;
+                displayParams.requestedLodCategory = displayParams.addLodCategory;
                 displayParams.fileDialogSelectedObjectForAddingDuringSession = true;
                 displayParams.showFileDialog = false;
                 ImGui::CloseCurrentPopup();
@@ -687,7 +730,7 @@ void SceneEditor::reInitPBRGraphics(bool redoCommandBuffers)
     }
 }
 
-void SceneEditor::addObjectToScene(int meshFileIndex, bool moving, std::optional<MeshInfoIndex> selectedMeshIndex)
+void SceneEditor::addObjectToScene(int meshFileIndex, bool moving, std::optional<MeshInfoIndex> selectedMeshIndex, bool lodObject, int lodCategory)
 {
     vector<MeshFile> meshFiles = engine->mstore.getMeshFiles();
     if (meshFileIndex < 0 || meshFileIndex >= static_cast<int>(meshFiles.size())) {
@@ -696,9 +739,10 @@ void SceneEditor::addObjectToScene(int meshFileIndex, bool moving, std::optional
     }
 
     const MeshFile& selectedFile = meshFiles[meshFileIndex];
-    const auto selectedMeshes = selectSceneEditorMeshes(selectedFile, selectedMeshIndex);
+    const auto selectedMeshes = lodObject ? selectSceneEditorLodMeshes(selectedFile, selectedMeshIndex, lodCategory)
+        : selectSceneEditorMeshes(selectedFile, selectedMeshIndex);
     if (!selectedMeshes) {
-        Error("SceneEditor::addObjectToScene: selected file has no matching main meshes");
+        Error("SceneEditor::addObjectToScene: selected mesh or LOD category is invalid");
         return;
     }
 
@@ -706,6 +750,9 @@ void SceneEditor::addObjectToScene(int meshFileIndex, bool moving, std::optional
     flags.setFlag(MeshFlags::MESHLET_GENERATE);
     if (moving) {
         flags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+    }
+    if (lodObject) {
+        flags.setFlag(MeshFlags::MESH_TYPE_LOD);
     }
 
     for (const MeshInfoIndex meshIndex : *selectedMeshes) {
@@ -715,7 +762,7 @@ void SceneEditor::addObjectToScene(int meshFileIndex, bool moving, std::optional
             return;
         }
 
-        SceneObject* object = engine->mstore.addObject(meshInfo->index, vec3(0.0f, 0.0f, 0.0f), flags, LOD_CATEGORY_GENERAL);
+        SceneObject* object = engine->mstore.addObject(meshInfo->index, vec3(0.0f, 0.0f, 0.0f), flags, lodObject ? lodCategory : LOD_CATEGORY_UNUSED);
         if (object == nullptr) {
             Error("SceneEditor::addObjectToScene: failed to add object");
             return;
@@ -793,10 +840,13 @@ void SceneEditor::redoAllStationaryObjects()
     int num = engine->mstore.getSceneObjectCount();
     for (int i = 0; i < num; ++i) {
         SceneObject* so = engine->mstore.getSceneObject(i);
-        GPUModel* gpuModel = engine->mstore.getGPUModel(so);
         mat4 baseTransform = mat4(1.0); // get from gltf later
         engine->mstore.prepareGPUModels(so, baseTransform);
-        engine->globalRendering.gpuMemory.updateElement(BufferType::Models, *gpuModel, so->index.raw());
+        for (ModelIndex index = so->index; index.isValid();) {
+            GPUModel* gpuModel = engine->mstore.getGPUModel(so, index);
+            engine->globalRendering.gpuMemory.updateElement(BufferType::Models, *gpuModel, index.raw());
+            index = gpuModel->next;
+        }
         //Log("Re-uploaded stationary object " << i << " at position: " << so->pos.x << ", " << so->pos.y << ", " << so->pos.z << std::endl);
     }
     reInitPBRGraphics(true);
@@ -807,10 +857,13 @@ void SceneEditor::redoAllMovingObjects()
     int num = engine->mstore.getMovingSceneObjectCount();
     for (int i = 0; i < num; ++i) {
         SceneObject* so = engine->mstore.getMovingSceneObject(i);
-        GPUModel* gpuModel = engine->mstore.getGPUModel(so);
         mat4 baseTransform = mat4(1.0); // get from gltf later
         engine->mstore.prepareGPUModels(so, baseTransform);
-        engine->globalRendering.gpuMemory.updateElement(BufferType::ModelsMoving, *gpuModel, so->index.raw());
+        for (ModelIndex index = so->index; index.isValid();) {
+            GPUModel* gpuModel = engine->mstore.getGPUModel(so, index);
+            engine->globalRendering.gpuMemory.updateElement(BufferType::ModelsMoving, *gpuModel, index.raw());
+            index = gpuModel->next;
+        }
         engine->mstore.updateMovingModelParams(so);
     }
     reInitPBRGraphics(true);
@@ -940,6 +993,10 @@ void SceneEditor::saveSceneToFile(const std::string& sceneFilePathName)
             { "moving", false },
             { "meshFile", meshFile.filename },
             { "meshName", meshFileEntry.name },
+            { "meshFileIndex", meshFileEntry.fileIndex },
+            { "meshFileHasLod", meshFile.isLod() },
+            { "lodObject", so->flags.hasFlag(MeshFlags::MESH_TYPE_LOD) },
+            { "lodCategory", so->flags.hasFlag(MeshFlags::MESH_TYPE_LOD) ? static_cast<int>(model->material_lod_category) : LOD_CATEGORY_UNUSED },
             { "pos", vec3ToJson(so->pos) },
             { "rot", vec3ToJson(so->rot) },
             { "scale", so->scale.x } // uniform scale persisted as one float
@@ -959,6 +1016,10 @@ void SceneEditor::saveSceneToFile(const std::string& sceneFilePathName)
             { "moving", true },
             { "meshFile", meshFile.filename },
             { "meshName", meshFileEntry.name },
+            { "meshFileIndex", meshFileEntry.fileIndex },
+            { "meshFileHasLod", meshFile.isLod() },
+            { "lodObject", so->flags.hasFlag(MeshFlags::MESH_TYPE_LOD) },
+            { "lodCategory", so->flags.hasFlag(MeshFlags::MESH_TYPE_LOD) ? static_cast<int>(model->material_lod_category) : LOD_CATEGORY_UNUSED },
             { "pos", vec3ToJson(so->pos) },
             { "rot", vec3ToJson(so->rot) },
             { "scale", so->scale.x } // uniform scale persisted as one float
@@ -1034,26 +1095,42 @@ void SceneEditor::loadSceneFromFile(const std::string& sceneFilePathName)
             continue;
         }
 
-        MeshFlagsCollection flags;
-        flags.setFlag(MeshFlags::MESHLET_GENERATE);
-        if (moving) {
-            flags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+        const bool lodObject = item.value("lodObject", false);
+        const bool meshFileHasLod = item.value("meshFileHasLod", lodObject);
+        const int lodCategory = item.value("lodCategory", LOD_CATEGORY_UNUSED);
+        if (lodObject && (!meshFileHasLod || !sceneEditorLodCategoryValid(lodCategory))) {
+            Error("SceneEditor::loadSceneFromFile: invalid LOD object settings for " + meshFilePath);
+            return;
         }
-
-        MeshFile* meshFile = engine->mstore.loadMesh(meshFilePath, flags);
-        if (meshFile == nullptr || meshFile->allMeshes.empty()) {
-            continue;
+        MeshFlagsCollection loadFlags;
+        loadFlags.setFlag(MeshFlags::MESHLET_GENERATE);
+        if (meshFileHasLod) loadFlags.setFlag(MeshFlags::MESH_TYPE_LOD);
+        MeshFile* meshFile = engine->mstore.loadMesh(meshFilePath, loadFlags);
+        if (meshFile == nullptr || meshFile->allMeshes.empty() || (meshFileHasLod && !meshFile->isLod())) {
+            Error("SceneEditor::loadSceneFromFile: mesh file or required LOD information unavailable: " + meshFilePath);
+            return;
         }
 
         MeshInfoIndex meshIndex = meshFile->allMeshes[0].meshIndex;
-        //for (const auto& entry : meshFile->meshes) {
-        //    if (entry.name == meshName) {
-        //        meshIndex = entry.meshIndex;
-        //        break;
-        //    }
-        //}
-
-        SceneObject* object = engine->mstore.addObject(meshIndex, glm::vec3(0.0f), flags);
+        if (item.contains("meshFileIndex")) {
+            const int fileIndex = item.at("meshFileIndex").get<int>();
+            const auto entry = std::find_if(meshFile->mainMeshes.begin(), meshFile->mainMeshes.end(),
+                [&](const MeshFileEntry& mesh) { return mesh.fileIndex == fileIndex && mesh.name == meshName; });
+            if (entry == meshFile->mainMeshes.end()) {
+                Error("SceneEditor::loadSceneFromFile: saved mesh not found in " + meshFilePath);
+                return;
+            }
+            meshIndex = entry->meshIndex;
+        }
+        if (lodObject && !selectSceneEditorLodMeshes(*meshFile, meshIndex, lodCategory)) {
+            Error("SceneEditor::loadSceneFromFile: incompatible LOD mesh or category in " + meshFilePath);
+            return;
+        }
+        MeshFlagsCollection flags;
+        flags.setFlag(MeshFlags::MESHLET_GENERATE);
+        if (moving) flags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+        if (lodObject) flags.setFlag(MeshFlags::MESH_TYPE_LOD);
+        SceneObject* object = engine->mstore.addObject(meshIndex, glm::vec3(0.0f), flags, lodCategory);
         if (object == nullptr) {
             continue;
         }
