@@ -42,6 +42,7 @@ inline const std::vector<LodMeshInfoMetadata>* lodEditorMeshGroup(const MeshFile
 
 struct LodEditorPrimitiveResult {
     std::optional<float> distance;
+    std::optional<float> scaledDistance;
     int level = -1;
     std::string error;
 };
@@ -93,30 +94,49 @@ inline LodEditorSimulationResult updateLodEditorSimulation(MStore& store, GPUMem
         GPUModel* model = store.getGPUModel(&object, index);
         const ModelIndex next = model->next;
         LodEditorPrimitiveResult status;
+        const bool rootAvailable = primitive < meshes.size() && meshes[primitive].meshIndex[0].isValid();
         if (primitive < meshes.size()) {
             const auto& lodMeshes = meshes[primitive];
-            if (!lodMeshes.meshIndex[0].isValid()) {
+            if (!rootAvailable) {
                 status.error = "LOD 0 mesh is missing.";
             }
             else {
                 const GPUMeshInfo* root = store.getGPUMeshInfo(lodMeshes.meshIndex[0]);
-                const glm::vec3 center = (root->boundingBox.min + root->boundingBox.max) * 0.5f;
-                const glm::vec3 worldCenter = glm::vec3(transform * root->baseTransform * glm::vec4(center, 1.0f));
-                const float distance = glm::distance(cameraPosition, worldCenter);
-                if (!std::isfinite(distance)) {
-                    status.error = "Primitive distance is invalid.";
+                const glm::mat4 modelMatrix = transform * root->baseTransform;
+                const glm::vec4 minPoint = modelMatrix * glm::vec4(root->boundingBox.min, 1.0f);
+                const glm::vec4 maxPoint = modelMatrix * glm::vec4(root->boundingBox.max, 1.0f);
+                if (!std::isfinite(minPoint.w) || !std::isfinite(maxPoint.w) || minPoint.w == 0.0f || maxPoint.w == 0.0f) {
+                    status.error = "Primitive bounding-box transform is invalid.";
                 }
                 else {
-                    status.distance = distance;
+                    const glm::vec3 worldMin = glm::vec3(minPoint) / minPoint.w;
+                    const glm::vec3 worldMax = glm::vec3(maxPoint) / maxPoint.w;
+                    const float distance = glm::distance(cameraPosition, (worldMin + worldMax) * 0.5f);
+                    const float diameter = glm::length(worldMax - worldMin);
+                    if (!std::isfinite(distance)) {
+                        status.error = "Primitive distance is invalid.";
+                    }
+                    else {
+                        status.distance = distance;
+                        if (!std::isfinite(diameter) || diameter <= 0.0f) {
+                            status.error = "Primitive bounding-box diameter is invalid.";
+                        }
+                        else {
+                            const float scaledDistance = distance * (1.732f / diameter);
+                            if (!std::isfinite(scaledDistance)) status.error = "Scaled primitive distance is invalid.";
+                            else status.scaledDistance = scaledDistance;
+                        }
+                    }
                 }
-                if (status.distance && result.error.empty() && simulate && distance >= definition->minDistance && distance < definition->maxDistance) {
+                if (status.scaledDistance && result.error.empty() && simulate &&
+                    *status.scaledDistance >= definition->minDistance && *status.scaledDistance < definition->maxDistance) {
                     status.level = 0;
                     for (int i = definition->max_index_used; i >= 0; --i) {
                         if (definition->dist_map[i] < 0.0f) {
                             status.level = -1;
                             break;
                         }
-                        if (distance >= definition->dist_map[i]) {
+                        if (*status.scaledDistance >= definition->dist_map[i]) {
                             status.level = i;
                             break;
                         }
@@ -131,11 +151,12 @@ inline LodEditorSimulationResult updateLodEditorSimulation(MStore& store, GPUMem
         GPUModel updated = *model;
         if (simulate) updated.flags &= ~PBRShader::MODEL_RENDER_FLAG_GPU_LOD;
         else updated.flags |= PBRShader::MODEL_RENDER_FLAG_GPU_LOD;
-        const bool hidden = !result.error.empty() || !status.error.empty() || (simulate && status.level < 0) ||
+        const bool hidden = !result.error.empty() || !rootAvailable ||
+            (simulate && (!status.error.empty() || status.level < 0)) ||
             object.flags.hasFlag(MeshFlags::RENDER_DISABLE);
         if (hidden) updated.flags |= PBRShader::MODEL_RENDER_FLAG_DISABLE;
         else updated.flags &= ~PBRShader::MODEL_RENDER_FLAG_DISABLE;
-        if (result.error.empty() && status.error.empty()) {
+        if (result.error.empty() && rootAvailable) {
             const int level = simulate ? status.level : 0;
             if (level >= 0) updated.meshNumber = meshes[primitive].meshIndex[level];
         }

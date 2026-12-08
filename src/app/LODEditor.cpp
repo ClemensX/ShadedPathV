@@ -343,31 +343,35 @@ void LODEditor::buildCustomUI() {
         }
         if (displayParams.lodObject != nullptr && displayParams.lodObjectKey) {
             ImGui::Text("Selected: %s", displayParams.lodObjectName.c_str());
-            ImGui::TextUnformatted("Distances are measured to each primitive's LOD 0 bounding-box center.");
+            ImGui::TextUnformatted("Distance to each LOD 0 bounding-box center (scaled to a 1m cube).");
             if (!displayParams.lodSimulationError.empty()) {
                 ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "LOD preview: %s", displayParams.lodSimulationError.c_str());
             }
             for (size_t primitive = 0; primitive < displayParams.lodPrimitiveResults.size(); ++primitive) {
                 const auto& status = displayParams.lodPrimitiveResults[primitive];
                 if (!status.distance) {
-                    ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Primitive %zu: distance unavailable, LOD unavailable%s%s",
+                    ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Primitive %zu: distance unavailable (scaled unavailable), LOD unavailable%s%s",
                         primitive, status.error.empty() ? "" : ": ", status.error.c_str());
                 }
-                else if (!status.error.empty()) {
-                    ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Primitive %zu: distance %.2f, LOD unavailable: %s",
+                else if (!status.scaledDistance) {
+                    ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Primitive %zu: distance %.2f (scaled unavailable), LOD unavailable: %s",
                         primitive, *status.distance, status.error.c_str());
                 }
+                else if (!status.error.empty()) {
+                    ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Primitive %zu: distance %.2f (scaled %.2f), LOD unavailable: %s",
+                        primitive, *status.distance, *status.scaledDistance, status.error.c_str());
+                }
                 else if (!displayParams.lodSimulationError.empty()) {
-                    ImGui::Text("Primitive %zu: distance %.2f, LOD unavailable", primitive, *status.distance);
+                    ImGui::Text("Primitive %zu: distance %.2f (scaled %.2f), LOD unavailable", primitive, *status.distance, *status.scaledDistance);
                 }
                 else if (!displayParams.simulateLod) {
-                    ImGui::Text("Primitive %zu: distance %.2f, LOD GPU selected", primitive, *status.distance);
+                    ImGui::Text("Primitive %zu: distance %.2f (scaled %.2f), LOD GPU selected", primitive, *status.distance, *status.scaledDistance);
                 }
                 else if (status.level < 0) {
-                    ImGui::Text("Primitive %zu: distance %.2f, LOD invisible", primitive, *status.distance);
+                    ImGui::Text("Primitive %zu: distance %.2f (scaled %.2f), LOD invisible", primitive, *status.distance, *status.scaledDistance);
                 }
                 else {
-                    ImGui::Text("Primitive %zu: distance %.2f, LOD %d", primitive, *status.distance, status.level);
+                    ImGui::Text("Primitive %zu: distance %.2f (scaled %.2f), LOD %d", primitive, *status.distance, *status.scaledDistance, status.level);
                 }
             }
             const auto selected = displayParams.lodObjectCategories.find(*displayParams.lodObjectKey);

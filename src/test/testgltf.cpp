@@ -688,17 +688,18 @@ TEST_F(GLTFParserTest, LodEditorSimulatesAssignedDefinitionForAllPrimitives) {
     ASSERT_NE(object, nullptr);
     for (size_t i = 0; i < meshes.size(); ++i) {
         GPUMeshInfo* root = store.getGPUMeshInfo(meshes[i].meshIndex[0]);
-        root->boundingBox.min = vec3(-1.0f);
-        root->boundingBox.max = vec3(1.0f);
+        root->boundingBox.min = vec3(-0.5f);
+        root->boundingBox.max = vec3(0.5f);
         root->baseTransform = translate(mat4(1.0f), vec3(static_cast<float>(i) * 10.0f, 0.0f, 0.0f));
     }
     LodEntry definition = LOD_ENTRIES[*category];
     definition.minDistance = 0.0f;
     definition.maxDistance = 30.0f;
     definition.max_index_used = 2;
+    const float unitCubeScale = 1.732f / glm::length(vec3(1.0f));
     definition.dist_map[0] = 0.0f;
-    definition.dist_map[1] = 5.0f;
-    definition.dist_map[2] = 10.0f;
+    definition.dist_map[1] = 5.0f * unitCubeScale;
+    definition.dist_map[2] = 10.0f * unitCubeScale;
     const auto checkModels = [&](int first, int second, bool gpu) {
         const int levels[] = { first, second };
         size_t primitive = 0;
@@ -718,8 +719,10 @@ TEST_F(GLTFParserTest, LodEditorSimulatesAssignedDefinitionForAllPrimitives) {
     EXPECT_TRUE(result.error.empty());
     ASSERT_TRUE(result.primitives[0].distance);
     ASSERT_TRUE(result.primitives[1].distance);
+    ASSERT_TRUE(result.primitives[1].scaledDistance);
     EXPECT_FLOAT_EQ(*result.primitives[0].distance, 0.0f);
     EXPECT_FLOAT_EQ(*result.primitives[1].distance, 10.0f);
+    EXPECT_FLOAT_EQ(*result.primitives[1].scaledDistance, 10.0f * unitCubeScale);
     EXPECT_EQ(result.primitives[0].level, 0);
     EXPECT_EQ(result.primitives[1].level, 2);
     checkModels(0, 2, false);
@@ -732,7 +735,7 @@ TEST_F(GLTFParserTest, LodEditorSimulatesAssignedDefinitionForAllPrimitives) {
     definition.dist_map[1] = 6.0f;
     result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(5.0f, 0.0f, 0.0f), true);
     checkModels(0, 0, false);
-    definition.dist_map[1] = 5.0f;
+    definition.dist_map[1] = 5.0f * unitCubeScale;
     result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(10.0f, 0.0f, 0.0f), true);
     checkModels(2, 0, false);
     definition.minDistance = 1.0f;
@@ -765,6 +768,7 @@ TEST_F(GLTFParserTest, LodEditorSimulatesAssignedDefinitionForAllPrimitives) {
     EXPECT_TRUE(result.error.empty());
     EXPECT_TRUE(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD));
     checkModels(0, 0, true);
+    definition.dist_map[2] = 12.0f;
     object->pos = vec3(1.0f, 2.0f, 0.0f);
     object->rot = vec3(0.0f, 0.0f, glm::half_pi<float>());
     object->scale = vec3(2.0f);
@@ -775,9 +779,11 @@ TEST_F(GLTFParserTest, LodEditorSimulatesAssignedDefinitionForAllPrimitives) {
     ASSERT_TRUE(result.primitives[1].distance);
     EXPECT_NEAR(*result.primitives[0].distance, 0.0f, 0.001f);
     EXPECT_NEAR(*result.primitives[1].distance, 20.0f, 0.001f);
+    ASSERT_TRUE(result.primitives[1].scaledDistance);
+    EXPECT_NEAR(*result.primitives[1].scaledDistance, 10.0f * unitCubeScale, 0.001f);
     EXPECT_EQ(result.primitives[0].level, 0);
-    EXPECT_EQ(result.primitives[1].level, 2);
-    checkModels(0, 2, false);
+    EXPECT_EQ(result.primitives[1].level, 1);
+    checkModels(0, 1, false);
     store.validate();
 
     MeshFile shortFile = *file;
@@ -795,6 +801,46 @@ TEST_F(GLTFParserTest, LodEditorSimulatesAssignedDefinitionForAllPrimitives) {
     EXPECT_EQ(result.primitives[1].level, 1);
     EXPECT_TRUE(result.error.empty());
     checkModels(1, 1, false);
+
+    GPUMeshInfo* firstRoot = store.getGPUMeshInfo(meshes[0].meshIndex[0]);
+    GPUMeshInfo* secondRoot = store.getGPUMeshInfo(meshes[1].meshIndex[0]);
+    firstRoot->baseTransform = mat4(1.0f);
+    secondRoot->baseTransform = mat4(1.0f);
+    firstRoot->boundingBox.min = vec3(-0.5f);
+    firstRoot->boundingBox.max = vec3(0.5f);
+    secondRoot->boundingBox.min = vec3(-1.0f);
+    secondRoot->boundingBox.max = vec3(1.0f);
+    definition.dist_map[1] = 7.5f;
+    result = updateLodEditorSimulation(store, memory, *object, shortFile.lodInfos[0], &definition, vec3(10.0f, 0.0f, 0.0f), true);
+    ASSERT_TRUE(result.primitives[0].scaledDistance);
+    ASSERT_TRUE(result.primitives[1].scaledDistance);
+    EXPECT_NEAR(*result.primitives[0].scaledDistance, 10.0f * unitCubeScale, 0.0001f);
+    EXPECT_NEAR(*result.primitives[1].scaledDistance, 5.0f * unitCubeScale, 0.0001f);
+    checkModels(1, 0, false);
+    secondRoot->boundingBox.max = secondRoot->boundingBox.min;
+    result = updateLodEditorSimulation(store, memory, *object, shortFile.lodInfos[0], &definition, vec3(10.0f, 0.0f, 0.0f), true);
+    EXPECT_TRUE(result.primitives[1].distance);
+    EXPECT_FALSE(result.primitives[1].scaledDistance);
+    EXPECT_FALSE(result.primitives[1].error.empty());
+    checkModels(1, -1, false);
+    result = updateLodEditorSimulation(store, memory, *object, shortFile.lodInfos[0], &definition, vec3(10.0f, 0.0f, 0.0f), false);
+    EXPECT_FALSE(result.primitives[1].error.empty());
+    checkModels(0, 0, true);
+
+    firstRoot->boundingBox.min = vec3(-1.0f, -2.0f, -3.0f);
+    firstRoot->boundingBox.max = vec3(1.0f, 2.0f, 3.0f);
+    firstRoot->baseTransform = translate(mat4(1.0f), vec3(2.0f, 0.0f, 0.0f)) * scale(mat4(1.0f), vec3(2.0f, 1.0f, 1.0f));
+    object->pos = vec3(4.0f, 5.0f, 6.0f);
+    object->rot = vec3(0.0f, 0.0f, glm::half_pi<float>());
+    object->scale = vec3(1.0f, 2.0f, 1.0f);
+    definition.dist_map[1] = 1.5f;
+    result = updateLodEditorSimulation(store, memory, *object, shortFile.lodInfos[0], &definition, vec3(4.0f, 7.0f, 16.0f), true);
+    ASSERT_TRUE(result.primitives[0].distance);
+    ASSERT_TRUE(result.primitives[0].scaledDistance);
+    EXPECT_NEAR(*result.primitives[0].distance, 10.0f, 0.0001f);
+    EXPECT_NEAR(*result.primitives[0].scaledDistance, 10.0f * 1.732f / std::sqrt(116.0f), 0.0001f);
+    EXPECT_EQ(result.primitives[0].level, 1);
+    checkModels(1, -1, false);
 }
 
 // test LOD definitions and handling
