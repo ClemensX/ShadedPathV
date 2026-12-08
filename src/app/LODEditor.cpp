@@ -1,6 +1,7 @@
 ﻿#include "mainheader.h"
 #include "AppSupport.h"
 #include "LODEditor.h"
+#include "LODEditorObjectSelection.h"
 #include <random>
 
 using namespace std;
@@ -121,21 +122,10 @@ void LODEditor::prepareFrame(FrameResources* fr)
         displayParams.loadNewMeshFile = false;
         loadNewMeshFile(displayParams.newMeshFileName);
     }
-    if (displayParams.reuploadStationaryObjects) {
-        displayParams.reuploadStationaryObjects = false;
-        redoAllStationaryObjects();
-    }
-    if (displayParams.saveSceneRequested) {
-        displayParams.saveSceneRequested = false;
-        saveSceneToFile(displayParams.sceneFileName);
-    }
-    if (displayParams.loadSceneRequested) {
-        displayParams.loadSceneRequested = false;
-        loadSceneFromFile(displayParams.sceneFileName);
-    }
-    if (displayParams.reuploadStationaryObjects) {
-        displayParams.reuploadStationaryObjects = false;
-        redoAllStationaryObjects();
+    if (displayParams.requestedLodMesh) {
+        const MeshInfoIndex mesh = *displayParams.requestedLodMesh;
+        displayParams.requestedLodMesh.reset();
+        selectLodObject(displayParams.requestedLodFile, mesh);
     }
     if (displayParams.showSunBeams && !displayParams.sunBeamsInitialized) {
         displayParams.sunBeamsInitialized = true;
@@ -145,17 +135,6 @@ void LODEditor::prepareFrame(FrameResources* fr)
     if (displayParams.showSunBeams) {
         advanceSunRays(deltaSeconds, sunRayBox);
     }
-
-    if (displayParams.addStationaryObjectToScene) {
-        displayParams.addStationaryObjectToScene = false;
-        addObjectToScene(displayParams.selectedLoadedMeshFileLine, false);
-    }
-
-    if (displayParams.addMovingObjectToScene) {
-        displayParams.addMovingObjectToScene = false;
-        addObjectToScene(displayParams.selectedLoadedMeshFileLine, true);
-    }
-    refreshLodObject();
 
     engine->shaders.lineShader.clearLocalLines(tr);
 
@@ -247,119 +226,6 @@ void LODEditor::handleInput(InputState& inputState)
     AppSupport::handleInput(inputState);
 }
 
-bool LODEditor::showFileDialog(bool& loadedNewMeshFile, bool& selectedObjectForAdding, bool showAddObjectButton)
-{
-    loadedNewMeshFile = false;
-    selectedObjectForAdding = false;
-    const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
-    const ImVec2 listSize(0.0f, rowHeight * 10.0f);
-
-    if (ImGui::BeginPopupModal("FileDialog", &displayParams.showFileDialog)) {
-        displayParams.fileDialogWasOpen = true;
-        vector<MeshFile> meshFiles = engine->mstore.getMeshFiles();
-        ImGui::Text("Loaded Mesh Files: %d", static_cast<int>(meshFiles.size()));
-
-        ImGui::BeginChild("LoadedMeshFilesList", listSize, true, ImGuiWindowFlags_HorizontalScrollbar);
-        for (int i = 0; i < static_cast<int>(meshFiles.size()); ++i) {
-            const MeshFile& meshFile = meshFiles[i];
-            string filename = filesystem::path(meshFile.filename).filename().string();
-            string label = filename + " [" + to_string(meshFile.allMeshes.size()) + "]";
-
-            if (ImGui::Selectable(label.c_str(), displayParams.selectedLoadedMeshFileLine == i)) {
-                displayParams.selectedLoadedMeshFileLine = i;
-            }
-        }
-        ImGui::EndChild();
-
-        ImGui::Separator();
-        const bool hasMeshSelection =
-            displayParams.selectedLoadedMeshFileLine >= 0 &&
-            displayParams.selectedLoadedMeshFileLine < static_cast<int>(meshFiles.size());
-
-        if (!hasMeshSelection) {
-            ImGui::BeginDisabled();
-        }
-        if (showAddObjectButton) {
-            if (ImGui::Button("Add Object")) {
-                displayParams.fileDialogSelectedObjectForAddingDuringSession = true;
-                displayParams.showFileDialog = false;
-                ImGui::CloseCurrentPopup();
-            }
-        }
-        if (showAddObjectButton) {
-            ImGui::SameLine();
-        }
-        if (ImGui::Button("Save Meshlet Data")) {
-            MeshFile& selected = meshFiles[displayParams.selectedLoadedMeshFileLine];
-            if (engine->mstore.writeMeshletStorageFile(&selected)) {
-                Log("Meshlet data saved for " << selected.filename << endl);
-            }
-            else {
-                Log("ERROR: Failed to save meshlet data for " << selected.filename << endl);
-            }
-        }
-        //ImGui::SameLine();
-        //if (ImGui::Button("Add Moving Object")) {
-        //    displayParams.addMovingObjectToScene = true;
-        //    displayParams.fileDialogSelectedObjectForAddingDuringSession = true;
-        //}
-        if (!hasMeshSelection) {
-            ImGui::EndDisabled();
-        }
-
-        ImGui::Separator();
-        if (ImGui::Button(displayParams.showAddMeshFileDialog ? "Hide Add Mesh File" : "Add Mesh File")) {
-            displayParams.showAddMeshFileDialog = !displayParams.showAddMeshFileDialog;
-        }
-
-        if (displayParams.showAddMeshFileDialog) {
-            engine->files.findAssetFolder(assetFolderName);
-            filesystem::path meshFolder = engine->files.getAssetFolderPath() / engine->files.MESH_PATH;
-            displayParams.filePattern = "";
-            displayParams.files = Util::getFilesMatchingPattern(meshFolder, displayParams.filePattern);
-
-            ImGui::Text("Mesh folder: %s", meshFolder.string().c_str());
-            ImGui::Text("Choose a mesh file:");
-            const ImVec2 pickerSize(0.0f, rowHeight * 10.0f);
-
-            static int selectedMeshLine = -1;
-            ImGui::BeginChild("AvailableMeshFilesList", pickerSize, true, ImGuiWindowFlags_HorizontalScrollbar);
-            for (int i = 0; i < static_cast<int>(displayParams.files.size()); ++i) {
-                if (ImGui::Selectable(displayParams.files[i].c_str(), selectedMeshLine == i)) {
-                    selectedMeshLine = i;
-                    displayParams.loadNewMeshFile = true;
-                    //displayParams.newMeshFileName = (meshFolder / displayParams.files[i]).string();
-                    displayParams.newMeshFileName = displayParams.files[i];
-                    displayParams.showAddMeshFileDialog = false;
-                    displayParams.fileDialogLoadedNewMeshFileDuringSession = true;
-                    displayParams.showFileDialog = false;
-                    ImGui::CloseCurrentPopup();
-                }
-            }
-            ImGui::EndChild();
-        }
-
-        if (ImGui::Button("Cancel")) {
-            displayParams.showAddMeshFileDialog = false;
-            displayParams.showFileDialog = false;
-            ImGui::CloseCurrentPopup();
-        }
-
-        ImGui::EndPopup();
-    }
-
-    const bool dialogClosed = displayParams.fileDialogWasOpen && !displayParams.showFileDialog;
-    if (dialogClosed) {
-        loadedNewMeshFile = displayParams.fileDialogLoadedNewMeshFileDuringSession;
-        selectedObjectForAdding = displayParams.fileDialogSelectedObjectForAddingDuringSession;
-        displayParams.fileDialogLoadedNewMeshFileDuringSession = false;
-        displayParams.fileDialogSelectedObjectForAddingDuringSession = false;
-        displayParams.fileDialogWasOpen = false;
-    }
-
-    return dialogClosed;
-}
-
 void LODEditor::buildCustomUI() {
     if (!displayParams.statusError.empty()) {
         if (ImGui::GetTime() < displayParams.statusErrorUntil) {
@@ -370,41 +236,6 @@ void LODEditor::buildCustomUI() {
             displayParams.statusError.clear();
         }
     }
-    if (ImGui::CollapsingHeader("Display Tweaks", ImGuiTreeNodeFlags_None))
-    {
-        ImGui::Checkbox("Sun Beams", &displayParams.showSunBeams);
-
-        ImGui::Separator();
-        ImGui::Text("Debug Graphics");
-        ImGui::Checkbox("Bounding boxes", &displayParams.showBoundingBoxes);
-        ImGui::Checkbox("Mesh vertices", &displayParams.showMeshVertices);
-        ImGui::Checkbox("Normals", &displayParams.showNormals);
-        ImGui::Checkbox("Meshlet Bounding Boxes", &displayParams.showMeshletBoundingBoxes);
-        ImGui::DragFloat("Normal line length", &displayParams.normalLineLength, 0.01f, 0.0f, 1000.0f, "%.3f");
-
-        ImGui::ColorEdit4("Vertices color", &displayParams.meshVertexColor.x);
-        ImGui::ColorEdit4("Normals color", &displayParams.normalColor.x);
-        ImGui::ColorEdit4("Boxes color", &displayParams.boundingBoxColor.x);
-    }
-    ImGui::Separator();
-    if (ImGui::CollapsingHeader("Scenes", ImGuiTreeNodeFlags_None))
-    {
-        char sceneFileNameBuffer[512]{};
-        std::snprintf(sceneFileNameBuffer, sizeof(sceneFileNameBuffer), "%s", displayParams.sceneFileName.c_str());
-        if (ImGui::InputText("Scene Filename", sceneFileNameBuffer, IM_ARRAYSIZE(sceneFileNameBuffer))) {
-            displayParams.sceneFileName = sceneFileNameBuffer;
-        }
-
-        if (ImGui::Button("Load Scene")) {
-            displayParams.loadSceneRequested = true;
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Save Scene")) {
-            displayParams.saveSceneRequested = true;
-        }
-    }
-    ImGui::Separator();
-
     if (ImGui::Button("Environment Cube Settings")) {
         displayParams.showEnvCubeDialog = true;
         ImGui::OpenPopup("EnvCubeSettings");
@@ -447,165 +278,28 @@ void LODEditor::buildCustomUI() {
     ImGui::Separator();
     const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
 
-    static bool showAddObjectButtonInFileDialog = false;
-    static bool addObjectToMovingSection = false;
-
-    if (ImGui::Button("Mesh Files"))
-    {
-        displayParams.showFileDialog = true;
-        displayParams.fileDialogLoadedNewMeshFileDuringSession = false;
-        displayParams.fileDialogSelectedObjectForAddingDuringSession = false;
-        displayParams.fileDialogWasOpen = false;
-        showAddObjectButtonInFileDialog = false;
-        ImGui::OpenPopup("FileDialog");
-    }
-    ImGui::SameLine();
-    ImGui::Checkbox("LOD mode", &displayParams.lodMode);
-
-    bool loadedNewMeshFile = false;
-    bool selectedObjectForAdding = false;
-    const bool fileDialogClosed = showFileDialog(loadedNewMeshFile, selectedObjectForAdding, showAddObjectButtonInFileDialog);
-    if (fileDialogClosed && selectedObjectForAdding) {
-        if (addObjectToMovingSection) {
-            displayParams.addMovingObjectToScene = true;
+    if (ImGui::CollapsingHeader("Object Pos/Rot/Scale", ImGuiTreeNodeFlags_None)) {
+        SceneObject* object = displayParams.lodObject;
+        if (object == nullptr) {
+            ImGui::TextUnformatted("Select a LOD object to edit its transform.");
         }
         else {
-            displayParams.addStationaryObjectToScene = true;
-        }
-    }
-    if (ImGui::CollapsingHeader("Stationary Objects", ImGuiTreeNodeFlags_None))
-    {
-        fillStationaryModels();
-        if (ImGui::Button("Add Object to Stationary Objects")) {
-            displayParams.showFileDialog = true;
-            displayParams.fileDialogLoadedNewMeshFileDuringSession = false;
-            displayParams.fileDialogSelectedObjectForAddingDuringSession = false;
-            displayParams.fileDialogWasOpen = false;
-            showAddObjectButtonInFileDialog = true;
-            addObjectToMovingSection = false;
-            ImGui::OpenPopup("FileDialog");
-        }
-        ImGui::Text("Choose an object:");
-        const ImVec2 pickerSize(0.0f, rowHeight * 10.0f);
-
-        static int selectedObjLine = -1;
-        ImGui::BeginChild("AvailableObjectList", pickerSize, true, ImGuiWindowFlags_HorizontalScrollbar);
-        for (int i = 0; i < static_cast<int>(displayParams.stationaryObjects.size()); ++i) {
-            SceneObject* so = &displayParams.stationaryObjects[i];
-            GPUModel* model = engine->mstore.getGPUModel(so);
-            int idx = i;
-            string pos = std::to_string(so->pos.x) + ", " + std::to_string(so->pos.y) + ", " + std::to_string(so->pos.z);
-            MeshFile meshFile;
-            MeshFileEntry meshFileEntry;
-
-            engine->mstore.getFileInfosForMesh(model->meshNumber, meshFile, meshFileEntry);
-            string line = to_string(i) + " " + meshFileEntry.name + " [" + std::to_string(meshFileEntry.meshIndex.asSize()) + "] " + pos;
-            if (ImGui::Selectable(line.c_str(), selectedObjLine == i)) {
-                selectedObjLine = i;
+            bool changed = ImGui::DragFloat3("Position##lodObject", &object->pos.x, 0.01f);
+            changed |= ImGui::DragFloat3("Rotation##lodObject", &object->rot.x, 0.01f);
+            float scale = object->scale.x;
+            if (ImGui::DragFloat("Scale##lodObject", &scale, 0.01f, 0.001f, 1000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+                object->scale = vec3(scale);
+                changed = true;
             }
-        }
-        ImGui::EndChild();
-        // Object detail section
-        if (selectedObjLine >= 0 && selectedObjLine < static_cast<int>(displayParams.stationaryObjects.size())) {
-            SceneObject* so = engine->mstore.getSceneObject(selectedObjLine);
-            ImGui::Separator();
-            ImGui::Text("Object %d details:", selectedObjLine);
-
-            float pos[3] = { so->pos.x, so->pos.y, so->pos.z };
-            float rot[3] = { so->rot.x, so->rot.y, so->rot.z };
-            float scl    = so->scale.x;
-
-            ImGui::DragFloat3("Position", pos,  0.01f);
-            so->pos = { pos[0], pos[1], pos[2] };
-            ImGui::DragFloat3("Rotation", rot,  0.01f);
-            so->rot = { rot[0], rot[1], rot[2] };
-            ImGui::DragFloat ("Scale",    &scl, 0.01f, 0.001f, 1000.0f);
-            so->scale = glm::vec3(scl);
-        }
-
-        ImGui::Separator();
-        if (ImGui::Button("Re-upload Stationary Objects")) {
-            displayParams.reuploadStationaryObjects = true;
-        }
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-            ImGui::SetTooltip("Changing parameters for stationary objects requires re-uploading all stationary objects.");
-        }
-    }
-    // Add this new section right after the existing "Stationary Objects" block:
-
-    if (ImGui::CollapsingHeader("Moving Objects", ImGuiTreeNodeFlags_None))
-    {
-        fillMovingModels();
-        if (ImGui::Button("Add Object to Moving Objects")) {
-            displayParams.showFileDialog = true;
-            displayParams.fileDialogLoadedNewMeshFileDuringSession = false;
-            displayParams.fileDialogSelectedObjectForAddingDuringSession = false;
-            displayParams.fileDialogWasOpen = false;
-            showAddObjectButtonInFileDialog = true;
-            addObjectToMovingSection = true;
-            ImGui::OpenPopup("FileDialog");
-        }
-        ImGui::Text("Choose an object:");
-        const ImVec2 pickerSize(0.0f, rowHeight * 10.0f);
-
-        static int selectedMovingObjLine = -1;
-        ImGui::BeginChild("AvailableMovingObjectList", pickerSize, true, ImGuiWindowFlags_HorizontalScrollbar);
-        for (int i = 0; i < static_cast<int>(displayParams.movingObjects.size()); ++i) {
-            auto* so = &displayParams.movingObjects[i];
-            string pos = std::to_string(so->pos.x) + ", " + std::to_string(so->pos.y) + ", " + std::to_string(so->pos.z);
-            GPUModel* model = engine->mstore.getGPUModel(so);
-
-            MeshFile meshFile;
-            MeshFileEntry meshFileEntry;
-            engine->mstore.getFileInfosForMesh(model->meshNumber, meshFile, meshFileEntry);
-
-            string line = to_string(i) + " " + meshFileEntry.name + " [" + std::to_string(meshFileEntry.meshIndex.asSize()) + "] " + pos;
-            if (ImGui::Selectable(line.c_str(), selectedMovingObjLine == i)) {
-                selectedMovingObjLine = i;
+            if (changed) {
+                auto& memory = engine->globalRendering.gpuMemory;
+                updateLodEditorObjectTransform(engine->mstore, memory, *object);
+                memory.flushBuffer(BufferType::ModelsMoving);
+                memory.flushBuffer(BufferType::ModelsParam);
             }
-        }
-        ImGui::EndChild();
-
-        // Object detail section (live update)
-        if (selectedMovingObjLine >= 0 && selectedMovingObjLine < static_cast<int>(displayParams.movingObjects.size())) {
-            SceneObject* so = engine->mstore.getMovingSceneObject(selectedMovingObjLine);
-            GPUModelParam* gpuModelParam = engine->mstore.getGPUModelParam(so->index);
-            ImGui::Separator();
-            ImGui::Text("Moving Object %d details:", selectedMovingObjLine);
-
-            float pos[3] = { so->pos.x, so->pos.y, so->pos.z };
-            float rot[3] = { so->rot.x, so->rot.y, so->rot.z };
-            float scl = so->scale.x;
-
-            ImGui::DragFloat3("Position##moving", pos, 0.01f);
-            so->pos = { pos[0], pos[1], pos[2] };
-
-            ImGui::DragFloat3("Rotation##moving", rot, 0.01f);
-            so->rot = { rot[0], rot[1], rot[2] };
-
-            ImGui::DragFloat("Scale##moving", &scl, 0.01f, 0.001f, 1000.0f);
-            so->scale = glm::vec3(scl);
-
-            // live GPU update (no re-upload button)
-            GPUModel* gpuModel = engine->mstore.getGPUModel(so);
-            auto meshIndex = gpuModel->meshNumber;
-            //mat4 baseTransform = engine->mstore.getGPUMeshInfo(meshIndex)->baseTransform;
-            glm::mat4 base(1.0f);
-            engine->mstore.prepareGPUModels(so, base);
-            engine->globalRendering.gpuMemory.updateElement(BufferType::ModelsMoving, *gpuModel, so->index.raw());
-
-            // detect change
-            if (gpuModelParam->pos != so->pos || gpuModelParam->rot != so->rot || gpuModelParam->scale != so->scale) {
-                //Log("change!!\n");
-                engine->mstore.updateMovingModelParams(so);
-                engine->globalRendering.gpuMemory.flushBuffer(BufferType::ModelsParam);
-            }
-            //Log("param update: pos(" << gpuModelParam->pos.x << ", " << gpuModelParam->pos.y << ", " << gpuModelParam->pos.z << "), rot(" << gpuModelParam->rot.x << ", " << gpuModelParam->rot.y << ", " << gpuModelParam->rot.z << "), scale(" << gpuModelParam->scale.z<< ")" << std::endl);
-
         }
     }
 
-    ImGui::BeginDisabled(!displayParams.lodMode);
     if (ImGui::CollapsingHeader("LOD", ImGuiTreeNodeFlags_None)) {
         vector<size_t> sortedLodDefinitions;
         for (size_t i = 0; i < displayParams.lodDefinitions.size(); ++i) {
@@ -632,8 +326,7 @@ void LODEditor::buildCustomUI() {
             MeshFile meshFile;
             MeshFileEntry meshFileEntry;
             engine->mstore.getFileInfosForMesh(model->meshNumber, meshFile, meshFileEntry);
-            ImGui::Text("Selected: %s (%s %d)", meshFileEntry.name.c_str(),
-                displayParams.lodObjectKey->first ? "moving" : "stationary", displayParams.lodObjectKey->second);
+            ImGui::Text("Selected: %s", meshFileEntry.name.c_str());
             const auto selected = displayParams.lodObjectCategories.find(*displayParams.lodObjectKey);
             size_t selectedIndex = selected == displayParams.lodObjectCategories.end()
                 ? displayParams.lodDefinitions.size() : selected->second;
@@ -710,54 +403,11 @@ void LODEditor::buildCustomUI() {
             ImGui::PopID();
         }
     }
-    ImGui::EndDisabled();
-    if (ImGui::BeginPopupModal("Select LOD object", &displayParams.showLodObjectDialog)) {
-        if (!displayParams.lodMode) {
-            displayParams.showLodObjectDialog = false;
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::BeginDisabled(!displayParams.lodMode);
-        ImGui::TextUnformatted("Choose a scene object:");
-        ImGui::BeginChild("LodObjectList", ImVec2(0.0f, rowHeight * 10.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
-        for (bool moving : { false, true }) {
-            ImGui::TextUnformatted(moving ? "Moving objects" : "Stationary objects");
-            const size_t count = moving ? engine->mstore.getMovingSceneObjectCount() : engine->mstore.getSceneObjectCount();
-            ImGui::PushID(moving ? "moving" : "stationary");
-            for (int i = 0; i < static_cast<int>(count); ++i) {
-                SceneObject* object = moving ? engine->mstore.getMovingSceneObject(i) : engine->mstore.getSceneObject(i);
-                GPUModel* model = engine->mstore.getGPUModel(object);
-                MeshFile meshFile;
-                MeshFileEntry meshFileEntry;
-                engine->mstore.getFileInfosForMesh(model->meshNumber, meshFile, meshFileEntry);
-                const string pos = to_string(object->pos.x) + ", " + to_string(object->pos.y) + ", " + to_string(object->pos.z);
-                const string label = to_string(i) + " " + meshFileEntry.name + " [" + to_string(meshFileEntry.meshIndex.asSize()) + "] " + pos;
-                const pair<bool, int> key{ moving, i };
-                ImGui::PushID(i);
-                const bool selected = displayParams.lodObjectKey && *displayParams.lodObjectKey == key;
-                if (ImGui::Selectable(label.c_str(), selected)) {
-                    if (!selected) {
-                        changeLodObject(object, key);
-                    }
-                    displayParams.showLodObjectDialog = false;
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::PopID();
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndChild();
-        if (ImGui::Button("Cancel")) {
-            displayParams.showLodObjectDialog = false;
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndDisabled();
-        ImGui::EndPopup();
-    }
+    showLodObjectDialog();
     if (displayParams.showLodDefinitionsWindow) {
         const string definitions = formatLODEditorLodDefinitions(displayParams.lodDefinitions);
         ImGui::SetNextWindowSize(ImVec2(750.0f, 500.0f), ImGuiCond_FirstUseEver);
         if (ImGui::Begin("C++ LOD Definitions", &displayParams.showLodDefinitionsWindow)) {
-            ImGui::BeginDisabled(!displayParams.lodMode);
             ImGui::TextWrapped("Replace the existing LOD category defines and LOD_ENTRIES_COUNT along with the arrays. "
                 "LOD_ENTRIES is indexed by category ID, so IDs must match their entry indices. "
                 "Non-ASCII and punctuation characters in macro names become underscores; rename categories if macros collide.");
@@ -767,7 +417,6 @@ void LODEditor::buildCustomUI() {
             vector<char> text(definitions.begin(), definitions.end());
             text.push_back('\0');
             ImGui::InputTextMultiline("##LodCppDefinitions", text.data(), text.size(), ImVec2(-1.0f, -1.0f), ImGuiInputTextFlags_ReadOnly);
-            ImGui::EndDisabled();
         }
         ImGui::End();
     }
@@ -817,163 +466,125 @@ void LODEditor::reInitPBRGraphics(bool redoCommandBuffers)
     }
 }
 
-void LODEditor::addObjectToScene(int meshFileIndex, bool moving)
-{
-    vector<MeshFile> meshFiles = engine->mstore.getMeshFiles();
-    if (meshFileIndex < 0 || meshFileIndex >= static_cast<int>(meshFiles.size())) {
-        Error("LODEditor::addObjectToScene: invalid mesh file selection");
-        return;
-    }
-
-    const MeshFile& selectedFile = meshFiles[meshFileIndex];
-    if (selectedFile.allMeshes.empty()) {
-        Error("LODEditor::addObjectToScene: selected mesh file has no allMeshes");
-        return;
-    }
-
-    MeshFlagsCollection flags;
-    flags.setFlag(MeshFlags::MESHLET_GENERATE);
-    if (moving) {
-        flags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
-    }
-
-    // add all (major) mesh files to scene:
-    for (int i = 0; i < selectedFile.mainMeshes.size(); i++) {
-        const MeshInfoIndex meshIndex = selectedFile.mainMeshes[i].meshIndex;
-        GPUMeshInfo* meshInfo = engine->mstore.getGPUMeshInfo(meshIndex);
-        if (meshInfo == nullptr) {
-            Error("LODEditor::addObjectToScene: failed to resolve mesh info");
-            return;
-        }
-
-        SceneObject* object = engine->mstore.addObject(meshInfo->index, vec3(0.0f, 0.0f, 0.0f), flags, LOD_CATEGORY_GENERAL);
-        if (object == nullptr) {
-            Error("LODEditor::addObjectToScene: failed to add object");
-            return;
-        }
-
-        object->flags = flags;
-        object->scale = vec3(1.0f);
-
-        mat4 baseTransform = mat4(1.0f);
-        GPUModel* gpuModel = engine->mstore.getGPUModel(object);
-
-        engine->mstore.prepareGPUModels(object, baseTransform);
-
-        if (moving) {
-            engine->globalRendering.gpuMemory.updateElement(BufferType::ModelsMoving, *gpuModel, object->index.raw());
-        }
-        else {
-            engine->globalRendering.gpuMemory.updateElement(BufferType::Models, *gpuModel, object->index.raw());
-        }
-
-        if (moving) {
-            engine->mstore.updateMovingModelParams(object);
-        }
-    }
-    
-    if (moving) {
-        redoAllMovingObjects();
-    } else {
-        redoAllStationaryObjects();
-    }
-}
-
-void LODEditor::changeLodObject(SceneObject* object, pair<bool, int> key)
-{
-    // we need the LOD info from file, but individual objects should not be in LOD mode as we want to simulate LOD display by placing the different LOD meshes in the scene
-    // get file from the object, check if it has LOD flag, and if so, set the displayParams.lodObject to this object
-    GPUModel* gpuModel = engine->mstore.getGPUModel(object);
-    MeshFile* meshFile = engine->mstore.getMeshFileForMesh(gpuModel->meshNumber);
-    assert(meshFile != nullptr);
-    if (!meshFile->flags.hasFlag(MeshFlags::MESH_TYPE_LOD)) {
-        ErrorTimed("LODEditor::changeLodObject: object was not loaded from a LOD mesh file");
-        return;
-    }
-    if (!meshFile->isLod()) {
-        ErrorTimed("LODEditor::changeLodObject: mesh file of object does not have LOD info");
-        return;
-    }
-    LodMeshInfoMetadata* lodInfo = meshFile->getLodInfoByMeshIndex(gpuModel->meshNumber);
-    Log("LODEditor::changeLodObject: selected object has LOD info: " << lodInfo->meshIndex[0].asSize() << std::endl);
-    engine->mstore.debugListLodSet(lodInfo);
-
-    displayParams.lodObjectKey = key;
-    displayParams.lodObject = object;
-}
-
-void LODEditor::refreshLodObject()
-{
-    if (!displayParams.lodObjectKey) {
-        displayParams.lodObject = nullptr;
-        return;
-    }
-    const auto [moving, index] = *displayParams.lodObjectKey;
-    const size_t count = moving ? engine->mstore.getMovingSceneObjectCount() : engine->mstore.getSceneObjectCount();
-    if (index < 0 || static_cast<size_t>(index) >= count) {
-        Error("LODEditor::refreshLodObject: selected scene object no longer exists");
-        displayParams.lodObject = nullptr;
-        displayParams.lodObjectKey.reset();
-        return;
-    }
-    displayParams.lodObject = moving ? engine->mstore.getMovingSceneObject(index) : engine->mstore.getSceneObject(index);
-}
-
-void LODEditor::redoAllStationaryObjects()
-{
-    int num = engine->mstore.getSceneObjectCount();
-    for (int i = 0; i < num; ++i) {
-        SceneObject* so = engine->mstore.getSceneObject(i);
-        GPUModel* gpuModel = engine->mstore.getGPUModel(so);
-        mat4 baseTransform = mat4(1.0); // get from gltf later
-        engine->mstore.prepareGPUModels(so, baseTransform);
-        engine->globalRendering.gpuMemory.updateElement(BufferType::Models, *gpuModel, so->index.raw());
-        //Log("Re-uploaded stationary object " << i << " at position: " << so->pos.x << ", " << so->pos.y << ", " << so->pos.z << std::endl);
-    }
-    reInitPBRGraphics(true);
-}
-
-void LODEditor::redoAllMovingObjects()
-{
-    int num = engine->mstore.getMovingSceneObjectCount();
-    for (int i = 0; i < num; ++i) {
-        SceneObject* so = engine->mstore.getMovingSceneObject(i);
-        GPUModel* gpuModel = engine->mstore.getGPUModel(so);
-        mat4 baseTransform = mat4(1.0); // get from gltf later
-        engine->mstore.prepareGPUModels(so, baseTransform);
-        engine->globalRendering.gpuMemory.updateElement(BufferType::ModelsMoving, *gpuModel, so->index.raw());
-        engine->mstore.updateMovingModelParams(so);
-    }
-    reInitPBRGraphics(true);
-}
-
 void LODEditor::loadNewMeshFile(string meshFilePathName)
 {
     MeshFlagsCollection flags;
     flags.setFlag(MeshFlags::MESHLET_GENERATE);
-    if (displayParams.lodMode) {
-        flags.setFlag(MeshFlags::MESH_TYPE_LOD);
+    flags.setFlag(MeshFlags::MESH_TYPE_LOD);
+    MeshFile* file = engine->mstore.loadMesh(meshFilePathName, flags);
+    if (file == nullptr || !file->isLod()) {
+        ErrorTimed("The selected mesh file has no LOD information.");
+        return;
     }
-    engine->mstore.loadMesh(meshFilePathName, flags);
+    const string id = file->id;
+    const auto files = engine->mstore.getMeshFiles();
+    for (size_t i = 0; i < files.size(); ++i) {
+        if (files[i].id == id) {
+            displayParams.selectedLoadedMeshFileLine = static_cast<int>(i);
+            break;
+        }
+    }
     reInitPBRGraphics(true);
 }
 
-void LODEditor::fillStationaryModels()
+void LODEditor::selectLodObject(int meshFileIndex, MeshInfoIndex meshIndex)
 {
-    displayParams.stationaryObjects.clear();
-    for (uint32_t i = 0; i < engine->mstore.getSceneObjectCount(); ++i) {
-        SceneObject* so = engine->mstore.getSceneObject(i);
-        displayParams.stationaryObjects.push_back(*so);
+    const auto files = engine->mstore.getMeshFiles();
+    if (meshFileIndex < 0 || static_cast<size_t>(meshFileIndex) >= files.size()) {
+        ErrorTimed("The selected mesh file is no longer available.");
+        return;
     }
+    const MeshFile& file = files[meshFileIndex];
+    const auto category = lodEditorCompatibleCategory(file, meshIndex);
+    if (!category) {
+        ErrorTimed("This LOD set has too few levels for the available rendering categories.");
+        return;
+    }
+
+    SceneObject* object = replaceLodEditorObject(engine->mstore, engine->globalRendering.gpuMemory, file, meshIndex, *category);
+    displayParams.lodObject = object;
+    displayParams.lodObjectKey.reset();
+    displayParams.lodObjectCategories.clear();
+    if (object == nullptr) {
+        ErrorTimed("Failed to create the selected LOD object.");
+        reInitPBRGraphics(true);
+        return;
+    }
+    displayParams.lodObjectKey = pair<bool, int>{ true, 0 };
+    for (size_t i = 0; i < displayParams.lodDefinitions.size(); ++i) {
+        if (displayParams.lodDefinitions[i].id == *category) {
+            displayParams.lodObjectCategories[*displayParams.lodObjectKey] = i;
+            break;
+        }
+    }
+    reInitPBRGraphics(true);
 }
 
-void LODEditor::fillMovingModels()
+void LODEditor::showLodObjectDialog()
 {
-    displayParams.movingObjects.clear();
-    for (uint32_t i = 0; i < engine->mstore.getMovingSceneObjectCount(); ++i) {
-        SceneObject* so = engine->mstore.getMovingSceneObject(i);
-        displayParams.movingObjects.push_back(*so);
+    if (!ImGui::BeginPopupModal("Select LOD object", &displayParams.showLodObjectDialog)) return;
+    const float rowHeight = ImGui::GetTextLineHeightWithSpacing();
+    const auto meshFiles = engine->mstore.getMeshFiles();
+    ImGui::TextUnformatted("1. Select a loaded LOD mesh file:");
+    ImGui::BeginChild("LodMeshFiles", ImVec2(0.0f, rowHeight * 5.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
+    for (size_t i = 0; i < meshFiles.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::BeginDisabled(meshFiles[i].lodInfos.empty());
+        const string label = filesystem::path(meshFiles[i].filename).filename().string();
+        if (ImGui::Selectable(label.c_str(), displayParams.selectedLoadedMeshFileLine == static_cast<int>(i))) {
+            displayParams.selectedLoadedMeshFileLine = static_cast<int>(i);
+        }
+        ImGui::EndDisabled();
+        ImGui::PopID();
     }
+    ImGui::EndChild();
+    if (ImGui::Button(displayParams.showAddMeshFileDialog ? "Hide available files" : "Load LOD mesh file")) {
+        displayParams.showAddMeshFileDialog = !displayParams.showAddMeshFileDialog;
+    }
+    if (displayParams.showAddMeshFileDialog) {
+        engine->files.findAssetFolder(assetFolderName);
+        const filesystem::path folder = engine->files.getAssetFolderPath() / engine->files.MESH_PATH;
+        const auto files = Util::getFilesMatchingPattern(folder, "");
+        ImGui::TextWrapped("Select a file containing LOD meshes from %s", folder.string().c_str());
+        ImGui::BeginChild("AvailableLodFiles", ImVec2(0.0f, rowHeight * 5.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
+        for (size_t i = 0; i < files.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            if (ImGui::Selectable(files[i].c_str())) {
+                displayParams.newMeshFileName = files[i];
+                displayParams.loadNewMeshFile = true;
+                displayParams.showAddMeshFileDialog = false;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndChild();
+    }
+    ImGui::TextUnformatted("2. Select one main object:");
+    ImGui::BeginChild("LodMainObjects", ImVec2(0.0f, rowHeight * 5.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
+    const int fileIndex = displayParams.selectedLoadedMeshFileLine;
+    if (fileIndex >= 0 && static_cast<size_t>(fileIndex) < meshFiles.size()) {
+        const auto& file = meshFiles[fileIndex];
+        for (const auto& group : file.lodInfos) {
+            if (group.empty() || !group.front().meshIndex[0].isValid()) continue;
+            const MeshInfoIndex root = group.front().meshIndex[0];
+            const auto entry = std::find_if(file.mainMeshes.begin(), file.mainMeshes.end(),
+                [root](const MeshFileEntry& mesh) { return mesh.meshIndex == root; });
+            if (entry == file.mainMeshes.end()) continue;
+            ImGui::PushID(static_cast<int>(root.raw()));
+            if (ImGui::Selectable(entry->name.c_str())) {
+                displayParams.requestedLodFile = fileIndex;
+                displayParams.requestedLodMesh = root;
+                displayParams.showLodObjectDialog = false;
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndChild();
+    if (ImGui::Button("Cancel")) {
+        displayParams.showLodObjectDialog = false;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
 }
 
 void LODEditor::initSunRays()
@@ -1041,184 +652,4 @@ void LODEditor::advanceSunRays(float deltaSeconds, const BoundingBox& simulation
             ray = createRandomSunRay(simulationBox);
         }
     }
-}
-
-void LODEditor::saveSceneToFile(const std::string& sceneFilePathName)
-{
-    string filePath = engine->files.findFile(sceneFilePathName, FileCategory::INSTANCE, false, true);
-    std::filesystem::path outputPath(filePath);
-
-    nlohmann::json sceneJson;
-    sceneJson["objects"] = nlohmann::json::array();
-
-    // Persist current env cube (filename only)
-    sceneJson["envCube"] = std::filesystem::path(displayParams.newEnvCubeFileName).filename().string();
-
-    auto vec3ToJson = [](const glm::vec3& v) {
-        return nlohmann::json::array({ v.x, v.y, v.z });
-        };
-
-    const int stationaryCount = engine->mstore.getSceneObjectCount();
-    for (uint32_t i = 0; i < stationaryCount; ++i) {
-        SceneObject* so = engine->mstore.getSceneObject(i);
-        GPUModel* model = engine->mstore.getGPUModel(so);
-
-        MeshFile meshFile;
-        MeshFileEntry meshFileEntry;
-        engine->mstore.getFileInfosForMesh(model->meshNumber, meshFile, meshFileEntry);
-
-        sceneJson["objects"].push_back({
-            { "moving", false },
-            { "meshFile", meshFile.filename },
-            { "meshName", meshFileEntry.name },
-            { "pos", vec3ToJson(so->pos) },
-            { "rot", vec3ToJson(so->rot) },
-            { "scale", so->scale.x } // uniform scale persisted as one float
-            });
-    }
-
-    const int movingCount = engine->mstore.getMovingSceneObjectCount();
-    for (uint32_t i = 0; i < movingCount; ++i) {
-        SceneObject* so = engine->mstore.getMovingSceneObject(i);
-        GPUModel* model = engine->mstore.getGPUModel(so);
-
-        MeshFile meshFile;
-        MeshFileEntry meshFileEntry;
-        engine->mstore.getFileInfosForMesh(model->meshNumber, meshFile, meshFileEntry);
-
-        sceneJson["objects"].push_back({
-            { "moving", true },
-            { "meshFile", meshFile.filename },
-            { "meshName", meshFileEntry.name },
-            { "pos", vec3ToJson(so->pos) },
-            { "rot", vec3ToJson(so->rot) },
-            { "scale", so->scale.x } // uniform scale persisted as one float
-            });
-    }
-
-    if (!outputPath.parent_path().empty()) {
-        std::error_code ec;
-        std::filesystem::create_directories(outputPath.parent_path(), ec); // also ok for existing directories
-        if (ec) {
-            Error("LODEditor::saveSceneToFile: failed to create directory: " + outputPath.parent_path().string());
-            return;
-        }
-    }
-
-    std::ofstream outFile(outputPath);
-    if (!outFile.is_open()) {
-        Error("LODEditor::saveSceneToFile: failed to open file for writing: " + outputPath.string());
-        return;
-    }
-
-    outFile << sceneJson.dump(2);
-    Log("Scene saved: " << outputPath.string() << std::endl);
-}
-
-void LODEditor::loadSceneFromFile(const std::string& sceneFilePathName)
-{
-    string filePath = engine->files.findFile(sceneFilePathName, FileCategory::INSTANCE, false, true);
-    std::filesystem::path inputPath(filePath);
-
-    std::ifstream inFile(inputPath);
-    if (!inFile.is_open()) {
-        Error("LODEditor::loadSceneFromFile: failed to open file for reading: " + inputPath.string());
-        return;
-    }
-
-    nlohmann::json sceneJson;
-    inFile >> sceneJson;
-
-    if (!sceneJson.contains("objects") || !sceneJson["objects"].is_array()) {
-        Error("LODEditor::loadSceneFromFile: invalid scene json format");
-        return;
-    }
-
-    auto jsonToVec3 = [](const nlohmann::json& j, const char* key, const glm::vec3& fallback) -> glm::vec3 {
-        if (!j.contains(key) || !j[key].is_array() || j[key].size() < 3) {
-            return fallback;
-        }
-        return glm::vec3(j[key][0].get<float>(), j[key][1].get<float>(), j[key][2].get<float>());
-        };
-
-    // Replace scene instead of appending:
-    displayParams.lodObject = nullptr;
-    displayParams.lodObjectKey.reset();
-    displayParams.lodObjectCategories.clear();
-    engine->mstore.clearSceneObjects();
-    displayParams.stationaryObjects.clear();
-    displayParams.movingObjects.clear();
-
-    // Load env cube from scene if available
-    const std::string envCube = sceneJson.value("envCube", "");
-    if (!envCube.empty()) {
-        displayParams.newEnvCubeFileName = envCube;
-        loadNewEnvCube(displayParams.newEnvCubeFileName);
-    }
-
-    for (const auto& item : sceneJson["objects"]) {
-        const bool moving = item.value("moving", false);
-        const std::string meshFilePath = item.value("meshFile", "");
-        const std::string meshName = item.value("meshName", "");
-
-        if (meshFilePath.empty()) {
-            continue;
-        }
-
-        MeshFlagsCollection flags;
-        flags.setFlag(MeshFlags::MESHLET_GENERATE);
-        if (moving) {
-            flags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
-        }
-
-        MeshFile* meshFile = engine->mstore.loadMesh(meshFilePath, flags);
-        if (meshFile == nullptr || meshFile->allMeshes.empty()) {
-            continue;
-        }
-
-        MeshInfoIndex meshIndex = meshFile->allMeshes[0].meshIndex;
-        //for (const auto& entry : meshFile->meshes) {
-        //    if (entry.name == meshName) {
-        //        meshIndex = entry.meshIndex;
-        //        break;
-        //    }
-        //}
-
-        SceneObject* object = engine->mstore.addObject(meshIndex, glm::vec3(0.0f), flags);
-        if (object == nullptr) {
-            continue;
-        }
-
-        object->flags = flags;
-        object->pos = jsonToVec3(item, "pos", glm::vec3(0.0f));
-        object->rot = jsonToVec3(item, "rot", glm::vec3(0.0f));
-
-        // Uniform scale: read float (with backward compatibility for old vec3 format)
-        float scale = 1.0f;
-        if (item.contains("scale")) {
-            if (item["scale"].is_number_float() || item["scale"].is_number_integer()) {
-                scale = item["scale"].get<float>();
-            }
-            else if (item["scale"].is_array() && item["scale"].size() >= 1) {
-                scale = item["scale"][0].get<float>();
-            }
-        }
-        object->scale = glm::vec3(scale);
-
-        glm::mat4 baseTransform(1.0f);
-        GPUModel* gpuModel = engine->mstore.getGPUModel(object);
-
-        engine->mstore.prepareGPUModels(object, baseTransform);
-
-        if (moving) {
-            engine->globalRendering.gpuMemory.updateElement(BufferType::ModelsMoving, *gpuModel, object->index.raw());
-        }
-        else {
-            engine->globalRendering.gpuMemory.updateElement(BufferType::Models, *gpuModel, object->index.raw());
-        }
-    }
-
-    redoAllStationaryObjects();
-    redoAllMovingObjects();
-    Log("Scene loaded (replaced): " << inputPath.string() << std::endl);
 }

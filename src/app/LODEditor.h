@@ -19,24 +19,12 @@ struct LODEditorDisplayParams
     double statusErrorUntil = 0.0;
     double statusErrorDuration = 10.0; // seconds
 
-    bool showGrid = true;
-    bool showWireframe = false;
-    bool showSunDirBeam = false;
-    bool addFixedObjectToScene = false;
-    float sunIntensity = 1.0f;
-    bool showFileDialog = false;
     bool showSunBeams = false;
     bool sunBeamsInitialized = false;
 
-    // scene handling:
-    std::string sceneFileName = "scene_editor_scene.json";
-    bool loadSceneRequested = false;
-    bool saveSceneRequested = false;
-
-    // object adding:
-    bool addStationaryObjectToScene = false;
-    bool addMovingObjectToScene = false;
     int selectedLoadedMeshFileLine = -1;
+    std::optional<MeshInfoIndex> requestedLodMesh;
+    int requestedLodFile = -1;
 
     // environment cube handling:
     bool showEnvCubeDialog = false;
@@ -51,14 +39,8 @@ struct LODEditorDisplayParams
     bool showAddMeshFileDialog = false;
     bool loadNewMeshFile = false;
     std::string newMeshFileName;
-    bool fileDialogLoadedNewMeshFileDuringSession = false;
-    bool fileDialogSelectedObjectForAddingDuringSession = false;
-    bool fileDialogWasOpen = false;
-    std::vector<SceneObject> stationaryObjects;
-    std::vector<SceneObject> movingObjects;
 
-    // LOD edits are editor-only and are not saved or applied to the renderer.
-    bool lodMode = false;
+    // LOD definition edits are editor-only and are not saved or applied to the renderer.
     SceneObject* lodObject = nullptr;
     std::optional<std::pair<bool, int>> lodObjectKey; // moving flag and scene object index
     bool showLodObjectDialog = false;
@@ -66,9 +48,6 @@ struct LODEditorDisplayParams
     std::vector<LODEditorLodDefinition> lodDefinitions;
     size_t selectedLodDefinition = 0;
     std::map<std::pair<bool, int>, size_t> lodObjectCategories;
-
-    // stationary objects re-upload:
-    bool reuploadStationaryObjects = false;
 
     // debug graphics UI params:
     bool showBoundingBoxes = false;
@@ -107,25 +86,14 @@ private:
     LODEditorDisplayParams displayParams;
     void loadNewEnvCube(std::string textureFileName);
     GPUFrameParam frameParam;
-    //void addObjectToScene(const LODEditorObjectParams& params);
-    void addObjectToScene(int meshFileIndex, bool moving);
-    bool showFileDialog(bool& loadedNewMeshFile, bool& selectedObjectForAdding, bool showAddObjectButton);
     void loadNewMeshFile(std::string meshFilePathName);
-    void fillStationaryModels();
-    void fillMovingModels();
-    void changeLodObject(SceneObject* object, std::pair<bool, int> key);
-    void refreshLodObject();
-    void redoAllStationaryObjects();
-    void redoAllMovingObjects();
+    void selectLodObject(int meshFileIndex, MeshInfoIndex meshIndex);
+    void showLodObjectDialog();
     void initSunRays();
     PBRShader::LightSource ls;
     // after changing meshes, objects or env cube we must re-init the PBR graphics.
     // This is NOT something you do in regular gameplay, because it will pause frame rendering until all is updated
     void reInitPBRGraphics(bool redoCommandBuffers);
-
-    // scene handling:
-    void saveSceneToFile(const std::string& sceneFilePathName);
-    void loadSceneFromFile(const std::string& sceneFilePathName);
 
     // --- Sun ray data ---
     std::vector<LineDef> sunRays;

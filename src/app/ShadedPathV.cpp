@@ -53,8 +53,8 @@ int mainOne(int argc, char* argv[])
     //Rocks app;
     //Forest app;
     //glbLodMerger app; // vr not supported
-    //LODEditor app;
-    SceneEditor app;
+    LODEditor app;
+    //SceneEditor app;
 
     Log("main() start!\n");
     if (app.isCLITool) {
