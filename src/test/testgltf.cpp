@@ -620,7 +620,7 @@ TEST_F(GLTFParserTest, LodEditorReplacesSingleMovingObject) {
     EXPECT_EQ(memory.getElementCount(BufferType::ModelsMoving), 2u);
     EXPECT_EQ(memory.getElementCount(BufferType::ModelsParam), 2u);
     store.validate();
-    updateLodEditorSimulation(store, memory, *object, file->lodInfos[0], nullptr, 0.0f, false);
+    updateLodEditorSimulation(store, memory, *object, file->lodInfos[0], nullptr, vec3(0.0f), false);
     EXPECT_TRUE(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD));
     for (ModelIndex index = object->index; index.isValid();) {
         GPUModel* model = store.getGPUModel(object, index);
@@ -628,7 +628,7 @@ TEST_F(GLTFParserTest, LodEditorReplacesSingleMovingObject) {
         EXPECT_EQ(model->material_lod_category, *category);
         index = model->next;
     }
-    updateLodEditorSimulation(store, memory, *object, file->lodInfos[0], &LOD_ENTRIES[*category], 0.0f, true);
+    updateLodEditorSimulation(store, memory, *object, file->lodInfos[0], &LOD_ENTRIES[*category], vec3(0.0f), true);
     EXPECT_FALSE(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD));
     for (ModelIndex index = object->index; index.isValid();) {
         GPUModel* model = store.getGPUModel(object, index);
@@ -651,9 +651,10 @@ TEST_F(GLTFParserTest, LodEditorReplacesSingleMovingObject) {
     }
     store.validate();
 
+    const MeshInfoIndex previousMesh = store.getGPUModel(object)->meshNumber;
     EXPECT_EQ(replaceLodEditorObject(store, memory, *file, MeshInfoIndex::invalid(), *category, true), nullptr);
     EXPECT_EQ(store.getMovingSceneObjectCount(), 1u);
-    EXPECT_EQ(store.getGPUModel(store.getMovingSceneObject(0))->meshNumber, cylinder);
+    EXPECT_EQ(store.getGPUModel(store.getMovingSceneObject(0))->meshNumber, previousMesh);
     object = replaceLodEditorObject(store, memory, *file, sphere, *category, false);
     ASSERT_NE(object, nullptr);
     EXPECT_EQ(store.getMovingSceneObjectCount(), 1u);
@@ -685,75 +686,98 @@ TEST_F(GLTFParserTest, LodEditorSimulatesAssignedDefinitionForAllPrimitives) {
     ASSERT_TRUE(category);
     SceneObject* object = replaceLodEditorObject(store, memory, *file, meshes[0].meshIndex[0], *category, true);
     ASSERT_NE(object, nullptr);
+    for (size_t i = 0; i < meshes.size(); ++i) {
+        GPUMeshInfo* root = store.getGPUMeshInfo(meshes[i].meshIndex[0]);
+        root->boundingBox.min = vec3(-1.0f);
+        root->boundingBox.max = vec3(1.0f);
+        root->baseTransform = translate(mat4(1.0f), vec3(static_cast<float>(i) * 10.0f, 0.0f, 0.0f));
+    }
     LodEntry definition = LOD_ENTRIES[*category];
-    definition.minDistance = 2.0f;
-    definition.maxDistance = 100.0f;
+    definition.minDistance = 0.0f;
+    definition.maxDistance = 30.0f;
     definition.max_index_used = 2;
     definition.dist_map[0] = 0.0f;
-    definition.dist_map[1] = 10.0f;
-    definition.dist_map[2] = 20.0f;
-
-    const auto checkModels = [&](int level, bool hidden, bool gpu) {
+    definition.dist_map[1] = 5.0f;
+    definition.dist_map[2] = 10.0f;
+    const auto checkModels = [&](int first, int second, bool gpu) {
+        const int levels[] = { first, second };
         size_t primitive = 0;
         for (ModelIndex index = object->index; index.isValid();) {
             ASSERT_LT(primitive, meshes.size());
             GPUModel* model = store.getGPUModel(object, index);
-            if (level >= 0) EXPECT_EQ(model->meshNumber, meshes[primitive].meshIndex[level]);
-            EXPECT_EQ((model->flags & PBRShader::MODEL_RENDER_FLAG_DISABLE) != 0, hidden);
+            if (levels[primitive] >= 0) EXPECT_EQ(model->meshNumber, meshes[primitive].meshIndex[levels[primitive]]);
+            EXPECT_EQ((model->flags & PBRShader::MODEL_RENDER_FLAG_DISABLE) != 0, levels[primitive] < 0);
             EXPECT_EQ((model->flags & PBRShader::MODEL_RENDER_FLAG_GPU_LOD) != 0, gpu);
             index = model->next;
             ++primitive;
         }
         EXPECT_EQ(primitive, meshes.size());
     };
-    auto result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, 9.99f, true);
-    EXPECT_EQ(result.level, 0);
+    auto result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(0.0f), true);
+    ASSERT_EQ(result.primitives.size(), 2u);
     EXPECT_TRUE(result.error.empty());
-    checkModels(0, false, false);
-    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, 10.0f, true);
-    EXPECT_EQ(result.level, 1);
-    EXPECT_TRUE(result.changed);
-    checkModels(1, false, false);
-    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, 20.0f, true);
-    EXPECT_EQ(result.level, 2);
-    checkModels(2, false, false);
-    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, 20.0f, true);
+    ASSERT_TRUE(result.primitives[0].distance);
+    ASSERT_TRUE(result.primitives[1].distance);
+    EXPECT_FLOAT_EQ(*result.primitives[0].distance, 0.0f);
+    EXPECT_FLOAT_EQ(*result.primitives[1].distance, 10.0f);
+    EXPECT_EQ(result.primitives[0].level, 0);
+    EXPECT_EQ(result.primitives[1].level, 2);
+    checkModels(0, 2, false);
+    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(5.0f, 0.0f, 0.0f), true);
+    EXPECT_EQ(result.primitives[0].level, 1);
+    EXPECT_EQ(result.primitives[1].level, 1);
+    checkModels(1, 1, false);
+    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(5.0f, 0.0f, 0.0f), true);
     EXPECT_FALSE(result.changed);
-    definition.dist_map[2] = 30.0f;
-    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, 20.0f, true);
-    EXPECT_EQ(result.level, 1);
-    checkModels(1, false, false);
-    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, 100.0f, true);
-    EXPECT_EQ(result.level, -1);
-    EXPECT_TRUE(result.error.empty());
-    checkModels(-1, true, false);
-    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, 1.99f, true);
-    EXPECT_EQ(result.level, -1);
-    checkModels(-1, true, false);
-    result = updateLodEditorSimulation(store, memory, *object, meshes, nullptr, 10.0f, true);
+    definition.dist_map[1] = 6.0f;
+    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(5.0f, 0.0f, 0.0f), true);
+    checkModels(0, 0, false);
+    definition.dist_map[1] = 5.0f;
+    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(10.0f, 0.0f, 0.0f), true);
+    checkModels(2, 0, false);
+    definition.minDistance = 1.0f;
+    definition.maxDistance = 8.0f;
+    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(5.0f, 0.0f, 0.0f), true);
+    checkModels(1, 1, false);
+    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(0.0f), true);
+    checkModels(-1, -1, false);
+    definition.minDistance = 0.0f;
+    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(0.0f), true);
+    EXPECT_EQ(result.primitives[0].level, 0);
+    EXPECT_EQ(result.primitives[1].level, -1);
+    checkModels(0, -1, false);
+    definition.maxDistance = 30.0f;
+    auto incomplete = meshes;
+    incomplete[1].meshIndex[2] = MeshInfoIndex::invalid();
+    result = updateLodEditorSimulation(store, memory, *object, incomplete, &definition, vec3(0.0f), true);
+    EXPECT_TRUE(result.primitives[0].error.empty());
+    EXPECT_FALSE(result.primitives[1].error.empty());
+    checkModels(0, -1, false);
+    result = updateLodEditorSimulation(store, memory, *object, meshes, nullptr, vec3(0.0f), true);
     EXPECT_FALSE(result.error.empty());
-    checkModels(-1, true, false);
+    checkModels(-1, -1, false);
     LodEntry invalid = definition;
     invalid.max_index_used = 10;
-    result = updateLodEditorSimulation(store, memory, *object, meshes, &invalid, 10.0f, true);
+    result = updateLodEditorSimulation(store, memory, *object, meshes, &invalid, vec3(0.0f), true);
     EXPECT_FALSE(result.error.empty());
-    checkModels(-1, true, false);
-    auto incomplete = meshes;
-    incomplete[1].meshIndex[1] = MeshInfoIndex::invalid();
-    result = updateLodEditorSimulation(store, memory, *object, incomplete, &definition, 10.0f, true);
-    EXPECT_FALSE(result.error.empty());
-    checkModels(-1, true, false);
-    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, 20.0f, true);
-    EXPECT_EQ(result.level, 1);
-    checkModels(1, false, false);
-    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, 20.0f, false);
+    checkModels(-1, -1, false);
+    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(0.0f), false);
     EXPECT_TRUE(result.error.empty());
     EXPECT_TRUE(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD));
-    checkModels(0, false, true);
-    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, 20.0f, true);
+    checkModels(0, 0, true);
+    object->pos = vec3(1.0f, 2.0f, 0.0f);
+    object->rot = vec3(0.0f, 0.0f, glm::half_pi<float>());
+    object->scale = vec3(2.0f);
+    updateLodEditorObjectTransform(store, memory, *object);
+    result = updateLodEditorSimulation(store, memory, *object, meshes, &definition, vec3(1.0f, 2.0f, 0.0f), true);
     EXPECT_FALSE(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD));
-    EXPECT_EQ(result.level, 1);
-    checkModels(1, false, false);
+    ASSERT_TRUE(result.primitives[0].distance);
+    ASSERT_TRUE(result.primitives[1].distance);
+    EXPECT_NEAR(*result.primitives[0].distance, 0.0f, 0.001f);
+    EXPECT_NEAR(*result.primitives[1].distance, 20.0f, 0.001f);
+    EXPECT_EQ(result.primitives[0].level, 0);
+    EXPECT_EQ(result.primitives[1].level, 2);
+    checkModels(0, 2, false);
     store.validate();
 
     MeshFile shortFile = *file;
@@ -766,10 +790,11 @@ TEST_F(GLTFParserTest, LodEditorSimulatesAssignedDefinitionForAllPrimitives) {
     object = replaceLodEditorObject(store, memory, shortFile, meshes[0].meshIndex[0], LOD_CATEGORY_UNUSED, true);
     ASSERT_NE(object, nullptr);
     definition.max_index_used = 1;
-    result = updateLodEditorSimulation(store, memory, *object, shortFile.lodInfos[0], &definition, 10.0f, true);
-    EXPECT_EQ(result.level, 1);
+    result = updateLodEditorSimulation(store, memory, *object, shortFile.lodInfos[0], &definition, vec3(5.0f, 0.0f, 0.0f), true);
+    EXPECT_EQ(result.primitives[0].level, 1);
+    EXPECT_EQ(result.primitives[1].level, 1);
     EXPECT_TRUE(result.error.empty());
-    checkModels(1, false, false);
+    checkModels(1, 1, false);
 }
 
 // test LOD definitions and handling

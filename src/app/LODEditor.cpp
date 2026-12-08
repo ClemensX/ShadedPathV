@@ -128,7 +128,6 @@ void LODEditor::prepareFrame(FrameResources* fr)
         selectLodObject(displayParams.requestedLodFile, mesh);
     }
     if (displayParams.lodObject != nullptr && displayParams.lodObjectKey) {
-        displayParams.lodDistance = glm::distance(camera->getPosition(), displayParams.lodObject->pos);
         const auto selected = displayParams.lodObjectCategories.find(*displayParams.lodObjectKey);
         const LodEntry* definition = nullptr;
         if (selected != displayParams.lodObjectCategories.end() && selected->second < displayParams.lodDefinitions.size()) {
@@ -136,10 +135,10 @@ void LODEditor::prepareFrame(FrameResources* fr)
             if (distances) definition = &*distances;
         }
         auto& memory = engine->globalRendering.gpuMemory;
-        const auto result = updateLodEditorSimulation(engine->mstore, memory, *displayParams.lodObject,
-            displayParams.lodObjectMeshes, definition, displayParams.lodDistance, displayParams.simulateLod);
-        displayParams.simulatedLodLevel = result.level;
-        displayParams.lodSimulationError = result.error;
+        auto result = updateLodEditorSimulation(engine->mstore, memory, *displayParams.lodObject,
+            displayParams.lodObjectMeshes, definition, camera->getPosition(), displayParams.simulateLod);
+        displayParams.lodPrimitiveResults = std::move(result.primitives);
+        displayParams.lodSimulationError = std::move(result.error);
         if (result.changed) memory.flushBuffer(BufferType::ModelsMoving);
     }
     if (displayParams.showSunBeams && !displayParams.sunBeamsInitialized) {
@@ -153,12 +152,8 @@ void LODEditor::prepareFrame(FrameResources* fr)
 
     engine->shaders.lineShader.clearLocalLines(tr);
 
-    const bool lodPreviewHidden = !displayParams.lodSimulationError.empty() ||
-        (displayParams.simulateLod && displayParams.simulatedLodLevel < 0);
-    if (!lodPreviewHidden) {
-        engine->mstore.debugGraphics(tr, displayParams.showBoundingBoxes, displayParams.showMeshVertices, displayParams.showNormals, displayParams.showMeshletBoundingBoxes,
-            displayParams.meshVertexColor, displayParams.normalColor, displayParams.boundingBoxColor, displayParams.normalLineLength);
-    }
+    engine->mstore.debugGraphics(tr, displayParams.showBoundingBoxes, displayParams.showMeshVertices, displayParams.showNormals, displayParams.showMeshletBoundingBoxes,
+        displayParams.meshVertexColor, displayParams.normalColor, displayParams.boundingBoxColor, displayParams.normalLineLength);
 
     // cube
     CubeShader::UniformBufferObject cubo{};
@@ -348,25 +343,32 @@ void LODEditor::buildCustomUI() {
         }
         if (displayParams.lodObject != nullptr && displayParams.lodObjectKey) {
             ImGui::Text("Selected: %s", displayParams.lodObjectName.c_str());
-            ImGui::TextUnformatted("Distance is measured to the object position.");
+            ImGui::TextUnformatted("Distances are measured to each primitive's LOD 0 bounding-box center.");
             if (!displayParams.lodSimulationError.empty()) {
                 ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "LOD preview: %s", displayParams.lodSimulationError.c_str());
             }
-            size_t primitive = 0;
-            for (ModelIndex index = displayParams.lodObject->index; index.isValid(); ++primitive) {
-                if (!displayParams.lodSimulationError.empty()) {
-                    ImGui::Text("Primitive %zu: distance %.2f, LOD unavailable", primitive, displayParams.lodDistance);
+            for (size_t primitive = 0; primitive < displayParams.lodPrimitiveResults.size(); ++primitive) {
+                const auto& status = displayParams.lodPrimitiveResults[primitive];
+                if (!status.distance) {
+                    ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Primitive %zu: distance unavailable, LOD unavailable%s%s",
+                        primitive, status.error.empty() ? "" : ": ", status.error.c_str());
+                }
+                else if (!status.error.empty()) {
+                    ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "Primitive %zu: distance %.2f, LOD unavailable: %s",
+                        primitive, *status.distance, status.error.c_str());
+                }
+                else if (!displayParams.lodSimulationError.empty()) {
+                    ImGui::Text("Primitive %zu: distance %.2f, LOD unavailable", primitive, *status.distance);
                 }
                 else if (!displayParams.simulateLod) {
-                    ImGui::Text("Primitive %zu: distance %.2f, LOD GPU selected", primitive, displayParams.lodDistance);
+                    ImGui::Text("Primitive %zu: distance %.2f, LOD GPU selected", primitive, *status.distance);
                 }
-                else if (displayParams.simulatedLodLevel < 0) {
-                    ImGui::Text("Primitive %zu: distance %.2f, LOD invisible", primitive, displayParams.lodDistance);
+                else if (status.level < 0) {
+                    ImGui::Text("Primitive %zu: distance %.2f, LOD invisible", primitive, *status.distance);
                 }
                 else {
-                    ImGui::Text("Primitive %zu: distance %.2f, LOD %d", primitive, displayParams.lodDistance, displayParams.simulatedLodLevel);
+                    ImGui::Text("Primitive %zu: distance %.2f, LOD %d", primitive, *status.distance, status.level);
                 }
-                index = engine->mstore.getGPUModel(displayParams.lodObject, index)->next;
             }
             const auto selected = displayParams.lodObjectCategories.find(*displayParams.lodObjectKey);
             size_t selectedIndex = selected == displayParams.lodObjectCategories.end()
@@ -550,7 +552,7 @@ void LODEditor::selectLodObject(int meshFileIndex, MeshInfoIndex meshIndex)
     displayParams.lodObjectMeshes.clear();
     displayParams.lodObjectName.clear();
     displayParams.lodSimulationError.clear();
-    displayParams.simulatedLodLevel = -1;
+    displayParams.lodPrimitiveResults.clear();
     displayParams.gpuLodCompatible = category.has_value();
     if (object == nullptr) {
         ErrorTimed("Failed to create the selected LOD object.");

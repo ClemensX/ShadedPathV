@@ -1414,18 +1414,18 @@ void MStore::debugGraphicsPrimitive(GPUModel* gpuModel, MeshInfoMetadata* meta, 
 void MStore::debugGraphicsObject(SceneObject* so, FrameResources& fr, bool drawBoundingBox, bool drawVertices, bool drawNormals, bool drawMeshletBoundingBoxes, glm::vec4 colorVertices, glm::vec4 colorNormal, glm::vec4 colorBoxes, float normalLineLength)
 {
 
-	GPUModel* gpuModel = getGPUMovingModel(so->index);
-	GPUMeshInfo* meshInfo = getGPUMeshInfo(gpuModel->meshNumber);
-	MeshInfoMetadata* meta = getMeshMetadata(meshInfo->index);
-	GPUModelParam* gpuModelParam = getGPUModelParam(so->index);
-    //Log("Debug graphics for object " << so->index << " mesh " << gpuModel->meshNumber << " name: " << meta->name  << " # vertices: " << meta->vertices.size() << endl);
-
-    // compute world matrix for this object:
-    prepareGPUModels(so, meshInfo->baseTransform);
+	glm::mat4 base(1.0f);
+	prepareGPUModels(so, base);
 	ModelIndex mi = so->index;
 	while (mi.isValid()) {
 		GPUModel* gpuModel = getGPUMovingModel(mi);
-		debugGraphicsPrimitive(gpuModel, meta, fr, drawBoundingBox, drawVertices, drawNormals, drawMeshletBoundingBoxes, colorVertices, colorNormal, colorBoxes, normalLineLength);
+		if (!(gpuModel->flags & PBRShader::MODEL_RENDER_FLAG_DISABLE)) {
+			GPUMeshInfo* meshInfo = getGPUMeshInfo(gpuModel->meshNumber);
+			MeshInfoMetadata* meta = getMeshMetadata(meshInfo->index);
+			GPUModel transformed = *gpuModel;
+			transformed.model *= meshInfo->baseTransform;
+			debugGraphicsPrimitive(&transformed, meta, fr, drawBoundingBox, drawVertices, drawNormals, drawMeshletBoundingBoxes, colorVertices, colorNormal, colorBoxes, normalLineLength);
+		}
 		mi = gpuModel->next;
 	}
 }

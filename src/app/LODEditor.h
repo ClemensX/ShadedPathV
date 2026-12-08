@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LODEditorLodDefinitions.h"
+#include "LODEditorObjectSelection.h"
 
 struct LODEditorObjectParams
 {
@@ -45,8 +46,7 @@ struct LODEditorDisplayParams
     std::optional<std::pair<bool, int>> lodObjectKey; // moving flag and scene object index
     std::vector<LodMeshInfoMetadata> lodObjectMeshes;
     std::string lodObjectName;
-    float lodDistance = 0.0f;
-    int simulatedLodLevel = -1;
+    std::vector<LodEditorPrimitiveResult> lodPrimitiveResults;
     std::string lodSimulationError;
     bool simulateLod = true;
     bool gpuLodCompatible = false;
