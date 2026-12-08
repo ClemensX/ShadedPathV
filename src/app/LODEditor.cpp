@@ -127,6 +127,21 @@ void LODEditor::prepareFrame(FrameResources* fr)
         displayParams.requestedLodMesh.reset();
         selectLodObject(displayParams.requestedLodFile, mesh);
     }
+    if (displayParams.lodObject != nullptr && displayParams.lodObjectKey) {
+        displayParams.lodDistance = glm::distance(camera->getPosition(), displayParams.lodObject->pos);
+        const auto selected = displayParams.lodObjectCategories.find(*displayParams.lodObjectKey);
+        const LodEntry* definition = nullptr;
+        if (selected != displayParams.lodObjectCategories.end() && selected->second < displayParams.lodDefinitions.size()) {
+            const auto& distances = displayParams.lodDefinitions[selected->second].distances;
+            if (distances) definition = &*distances;
+        }
+        auto& memory = engine->globalRendering.gpuMemory;
+        const auto result = updateLodEditorSimulation(engine->mstore, memory, *displayParams.lodObject,
+            displayParams.lodObjectMeshes, definition, displayParams.lodDistance, displayParams.simulateLod);
+        displayParams.simulatedLodLevel = result.level;
+        displayParams.lodSimulationError = result.error;
+        if (result.changed) memory.flushBuffer(BufferType::ModelsMoving);
+    }
     if (displayParams.showSunBeams && !displayParams.sunBeamsInitialized) {
         displayParams.sunBeamsInitialized = true;
         initSunRays();
@@ -138,8 +153,12 @@ void LODEditor::prepareFrame(FrameResources* fr)
 
     engine->shaders.lineShader.clearLocalLines(tr);
 
-    engine->mstore.debugGraphics(tr, displayParams.showBoundingBoxes, displayParams.showMeshVertices, displayParams.showNormals, displayParams.showMeshletBoundingBoxes,
-        displayParams.meshVertexColor, displayParams.normalColor, displayParams.boundingBoxColor, displayParams.normalLineLength);
+    const bool lodPreviewHidden = !displayParams.lodSimulationError.empty() ||
+        (displayParams.simulateLod && displayParams.simulatedLodLevel < 0);
+    if (!lodPreviewHidden) {
+        engine->mstore.debugGraphics(tr, displayParams.showBoundingBoxes, displayParams.showMeshVertices, displayParams.showNormals, displayParams.showMeshletBoundingBoxes,
+            displayParams.meshVertexColor, displayParams.normalColor, displayParams.boundingBoxColor, displayParams.normalLineLength);
+    }
 
     // cube
     CubeShader::UniformBufferObject cubo{};
@@ -312,30 +331,43 @@ void LODEditor::buildCustomUI() {
         };
         sortLodDefinitions();
 
-        ImGui::TextWrapped("Editor-only settings: changes are not saved or applied to rendering.");
+        ImGui::TextWrapped("Definition edits are not saved; simulation uses the assigned editable definition. GPU selection uses built-in definitions.");
         if (ImGui::Button("Select LOD object")) {
             displayParams.showLodObjectDialog = true;
             ImGui::OpenPopup("Select LOD object");
         }
         ImGui::SameLine();
-        if (ImGui::Checkbox("Simulate LOD", &displayParams.simulateLod) && displayParams.lodObject != nullptr) {
-            auto& memory = engine->globalRendering.gpuMemory;
-            setLodEditorSimulation(engine->mstore, memory, *displayParams.lodObject, displayParams.simulateLod);
-            memory.flushBuffer(BufferType::ModelsMoving);
-        }
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
-            ImGui::SetTooltip("App-side LOD simulation is not implemented yet.");
+        if (ImGui::Checkbox("Simulate LOD", &displayParams.simulateLod) && !displayParams.simulateLod &&
+            displayParams.lodObject != nullptr && !displayParams.gpuLodCompatible) {
+            displayParams.simulateLod = true;
+            ErrorTimed("This LOD set has too few levels for GPU LOD selection.");
         }
         ImGui::SameLine();
         if (ImGui::Button("Display C++ Definitions")) {
             displayParams.showLodDefinitionsWindow = true;
         }
         if (displayParams.lodObject != nullptr && displayParams.lodObjectKey) {
-            GPUModel* model = engine->mstore.getGPUModel(displayParams.lodObject);
-            MeshFile meshFile;
-            MeshFileEntry meshFileEntry;
-            engine->mstore.getFileInfosForMesh(model->meshNumber, meshFile, meshFileEntry);
-            ImGui::Text("Selected: %s", meshFileEntry.name.c_str());
+            ImGui::Text("Selected: %s", displayParams.lodObjectName.c_str());
+            ImGui::TextUnformatted("Distance is measured to the object position.");
+            if (!displayParams.lodSimulationError.empty()) {
+                ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "LOD preview: %s", displayParams.lodSimulationError.c_str());
+            }
+            size_t primitive = 0;
+            for (ModelIndex index = displayParams.lodObject->index; index.isValid(); ++primitive) {
+                if (!displayParams.lodSimulationError.empty()) {
+                    ImGui::Text("Primitive %zu: distance %.2f, LOD unavailable", primitive, displayParams.lodDistance);
+                }
+                else if (!displayParams.simulateLod) {
+                    ImGui::Text("Primitive %zu: distance %.2f, LOD GPU selected", primitive, displayParams.lodDistance);
+                }
+                else if (displayParams.simulatedLodLevel < 0) {
+                    ImGui::Text("Primitive %zu: distance %.2f, LOD invisible", primitive, displayParams.lodDistance);
+                }
+                else {
+                    ImGui::Text("Primitive %zu: distance %.2f, LOD %d", primitive, displayParams.lodDistance, displayParams.simulatedLodLevel);
+                }
+                index = engine->mstore.getGPUModel(displayParams.lodObject, index)->next;
+            }
             const auto selected = displayParams.lodObjectCategories.find(*displayParams.lodObjectKey);
             size_t selectedIndex = selected == displayParams.lodObjectCategories.end()
                 ? displayParams.lodDefinitions.size() : selected->second;
@@ -505,25 +537,52 @@ void LODEditor::selectLodObject(int meshFileIndex, MeshInfoIndex meshIndex)
     }
     const MeshFile& file = files[meshFileIndex];
     const auto category = lodEditorCompatibleCategory(file, meshIndex);
-    if (!category) {
-        ErrorTimed("This LOD set has too few levels for the available rendering categories.");
+    if (!category && !displayParams.simulateLod) {
+        ErrorTimed("This LOD set has too few levels for GPU LOD selection. Enable simulation first.");
         return;
     }
 
-    SceneObject* object = replaceLodEditorObject(engine->mstore, engine->globalRendering.gpuMemory, file, meshIndex, *category, displayParams.simulateLod);
+    SceneObject* object = replaceLodEditorObject(engine->mstore, engine->globalRendering.gpuMemory, file, meshIndex,
+        category.value_or(LOD_CATEGORY_UNUSED), displayParams.simulateLod);
     displayParams.lodObject = object;
     displayParams.lodObjectKey.reset();
     displayParams.lodObjectCategories.clear();
+    displayParams.lodObjectMeshes.clear();
+    displayParams.lodObjectName.clear();
+    displayParams.lodSimulationError.clear();
+    displayParams.simulatedLodLevel = -1;
+    displayParams.gpuLodCompatible = category.has_value();
     if (object == nullptr) {
         ErrorTimed("Failed to create the selected LOD object.");
         reInitPBRGraphics(true);
         return;
     }
+    const MeshInfoIndex root = engine->mstore.getGPUModel(object)->meshNumber;
+    for (const auto& group : file.lodInfos) {
+        if (!group.empty() && group.front().meshIndex[0] == root) {
+            displayParams.lodObjectMeshes = group;
+            break;
+        }
+    }
+    for (const auto& entry : file.mainMeshes) {
+        if (entry.meshIndex == root) {
+            displayParams.lodObjectName = entry.name;
+            break;
+        }
+    }
     displayParams.lodObjectKey = pair<bool, int>{ true, 0 };
     for (size_t i = 0; i < displayParams.lodDefinitions.size(); ++i) {
-        if (displayParams.lodDefinitions[i].id == *category) {
+        if (category && displayParams.lodDefinitions[i].id == *category) {
             displayParams.lodObjectCategories[*displayParams.lodObjectKey] = i;
             break;
+        }
+    }
+    if (displayParams.lodObjectCategories.empty()) {
+        for (size_t i = 0; i < displayParams.lodDefinitions.size(); ++i) {
+            if (displayParams.lodDefinitions[i].distances) {
+                displayParams.lodObjectCategories[*displayParams.lodObjectKey] = i;
+                break;
+            }
         }
     }
     reInitPBRGraphics(true);

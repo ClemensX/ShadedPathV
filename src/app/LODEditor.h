@@ -40,10 +40,16 @@ struct LODEditorDisplayParams
     bool loadNewMeshFile = false;
     std::string newMeshFileName;
 
-    // LOD definition edits are editor-only and are not saved or applied to the renderer.
+    // LOD definition edits are editor-only and are not saved.
     SceneObject* lodObject = nullptr;
     std::optional<std::pair<bool, int>> lodObjectKey; // moving flag and scene object index
+    std::vector<LodMeshInfoMetadata> lodObjectMeshes;
+    std::string lodObjectName;
+    float lodDistance = 0.0f;
+    int simulatedLodLevel = -1;
+    std::string lodSimulationError;
     bool simulateLod = true;
+    bool gpuLodCompatible = false;
     bool showLodObjectDialog = false;
     bool showLodDefinitionsWindow = false;
     std::vector<LODEditorLodDefinition> lodDefinitions;
