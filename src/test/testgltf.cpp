@@ -672,6 +672,61 @@ TEST_F(GLTFParserTest, LodEditorReplacesSingleMovingObject) {
     store.validate();
 }
 
+TEST_F(GLTFParserTest, LodEditorUpdatesGpuCategoryForAllPrimitives) {
+    MStore& store = engine->mstore;
+    auto& memory = engine->globalRendering.gpuMemory;
+    MeshFlagsCollection flags;
+    flags.setFlag(MeshFlags::MESH_TYPE_LOD);
+    MeshFile* file = store.loadMesh("test_multi_prim_lod.gltf", "lod_gpu_category", flags);
+    ASSERT_NE(file, nullptr);
+    ASSERT_FALSE(file->lodInfos.empty());
+    const auto meshes = file->lodInfos[0];
+    ASSERT_EQ(meshes.size(), 2u);
+    SceneObject* object = replaceLodEditorObject(store, memory, *file, meshes[0].meshIndex[0], LOD_CATEGORY_GENERAL, true);
+    ASSERT_NE(object, nullptr);
+    auto result = updateLodEditorGpuCategory(store, memory, *object, meshes, LOD_CATEGORY_SIMPLE_STONE);
+    EXPECT_TRUE(result.error.empty());
+    EXPECT_TRUE(result.changed);
+    for (ModelIndex index = object->index; index.isValid();) {
+        GPUModel* model = store.getGPUModel(object, index);
+        EXPECT_EQ(model->material_lod_category, LOD_CATEGORY_SIMPLE_STONE);
+        EXPECT_EQ(model->flags & PBRShader::MODEL_RENDER_FLAG_GPU_LOD, 0u);
+        index = model->next;
+    }
+    result = updateLodEditorGpuCategory(store, memory, *object, meshes, LOD_CATEGORY_SIMPLE_STONE);
+    EXPECT_FALSE(result.changed);
+    auto preview = updateLodEditorSimulation(store, memory, *object, meshes, nullptr, vec3(0.0f), false);
+    EXPECT_TRUE(preview.error.empty());
+    result = updateLodEditorGpuCategory(store, memory, *object, meshes, LOD_CATEGORY_SMALL_GRASS);
+    EXPECT_TRUE(result.changed);
+    EXPECT_TRUE(result.error.empty());
+    for (ModelIndex index = object->index; index.isValid();) {
+        GPUModel* model = store.getGPUModel(object, index);
+        EXPECT_EQ(model->material_lod_category, LOD_CATEGORY_SMALL_GRASS);
+        EXPECT_NE(model->flags & PBRShader::MODEL_RENDER_FLAG_GPU_LOD, 0u);
+        index = model->next;
+    }
+    for (const auto invalid : { std::optional<int>{}, std::optional<int>{ -1 }, std::optional<int>{ LOD_ENTRIES_COUNT } }) {
+        result = updateLodEditorGpuCategory(store, memory, *object, meshes, invalid);
+        EXPECT_FALSE(result.error.empty());
+        EXPECT_FALSE(result.changed);
+    }
+    auto incomplete = meshes;
+    incomplete[1].meshIndex[9] = MeshInfoIndex::invalid();
+    result = updateLodEditorGpuCategory(store, memory, *object, incomplete, LOD_CATEGORY_GENERAL);
+    EXPECT_FALSE(result.error.empty());
+    EXPECT_FALSE(result.changed);
+    incomplete.pop_back();
+    result = updateLodEditorGpuCategory(store, memory, *object, incomplete, LOD_CATEGORY_SMALL_GRASS);
+    EXPECT_FALSE(result.error.empty());
+    EXPECT_FALSE(result.changed);
+    for (ModelIndex index = object->index; index.isValid();) {
+        GPUModel* model = store.getGPUModel(object, index);
+        EXPECT_EQ(model->material_lod_category, LOD_CATEGORY_SMALL_GRASS);
+        index = model->next;
+    }
+}
+
 TEST_F(GLTFParserTest, LodEditorSimulatesAssignedDefinitionForAllPrimitives) {
     MStore& store = engine->mstore;
     auto& memory = engine->globalRendering.gpuMemory;

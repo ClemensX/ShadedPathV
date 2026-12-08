@@ -130,16 +130,24 @@ void LODEditor::prepareFrame(FrameResources* fr)
     if (displayParams.lodObject != nullptr && displayParams.lodObjectKey) {
         const auto selected = displayParams.lodObjectCategories.find(*displayParams.lodObjectKey);
         const LodEntry* definition = nullptr;
+        optional<int> category;
         if (selected != displayParams.lodObjectCategories.end() && selected->second < displayParams.lodDefinitions.size()) {
-            const auto& distances = displayParams.lodDefinitions[selected->second].distances;
-            if (distances) definition = &*distances;
+            const auto& assigned = displayParams.lodDefinitions[selected->second];
+            category = assigned.id;
+            if (assigned.distances) definition = &*assigned.distances;
         }
         auto& memory = engine->globalRendering.gpuMemory;
+        const auto gpuCategory = updateLodEditorGpuCategory(engine->mstore, memory, *displayParams.lodObject,
+            displayParams.lodObjectMeshes, category);
+        if (!displayParams.simulateLod && !gpuCategory.error.empty()) {
+            displayParams.simulateLod = true;
+            ErrorTimed(gpuCategory.error + " Switched to simulation.");
+        }
         auto result = updateLodEditorSimulation(engine->mstore, memory, *displayParams.lodObject,
             displayParams.lodObjectMeshes, definition, camera->getPosition(), displayParams.simulateLod);
         displayParams.lodPrimitiveResults = std::move(result.primitives);
         displayParams.lodSimulationError = std::move(result.error);
-        if (result.changed) memory.flushBuffer(BufferType::ModelsMoving);
+        if (gpuCategory.changed || result.changed) memory.flushBuffer(BufferType::ModelsMoving);
     }
     if (displayParams.showSunBeams && !displayParams.sunBeamsInitialized) {
         displayParams.sunBeamsInitialized = true;
@@ -332,11 +340,7 @@ void LODEditor::buildCustomUI() {
             ImGui::OpenPopup("Select LOD object");
         }
         ImGui::SameLine();
-        if (ImGui::Checkbox("Simulate LOD", &displayParams.simulateLod) && !displayParams.simulateLod &&
-            displayParams.lodObject != nullptr && !displayParams.gpuLodCompatible) {
-            displayParams.simulateLod = true;
-            ErrorTimed("This LOD set has too few levels for GPU LOD selection.");
-        }
+        ImGui::Checkbox("Simulate LOD", &displayParams.simulateLod);
         ImGui::SameLine();
         if (ImGui::Button("Display C++ Definitions")) {
             displayParams.showLodDefinitionsWindow = true;
@@ -557,7 +561,6 @@ void LODEditor::selectLodObject(int meshFileIndex, MeshInfoIndex meshIndex)
     displayParams.lodObjectName.clear();
     displayParams.lodSimulationError.clear();
     displayParams.lodPrimitiveResults.clear();
-    displayParams.gpuLodCompatible = category.has_value();
     if (object == nullptr) {
         ErrorTimed("Failed to create the selected LOD object.");
         reInitPBRGraphics(true);

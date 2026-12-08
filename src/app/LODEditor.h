@@ -49,7 +49,6 @@ struct LODEditorDisplayParams
     std::vector<LodEditorPrimitiveResult> lodPrimitiveResults;
     std::string lodSimulationError;
     bool simulateLod = true;
-    bool gpuLodCompatible = false;
     bool showLodObjectDialog = false;
     bool showLodDefinitionsWindow = false;
     std::vector<LODEditorLodDefinition> lodDefinitions;

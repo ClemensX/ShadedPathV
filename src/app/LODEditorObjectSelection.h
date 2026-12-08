@@ -40,6 +40,45 @@ inline const std::vector<LodMeshInfoMetadata>* lodEditorMeshGroup(const MeshFile
     return nullptr;
 }
 
+struct LodEditorGpuCategoryResult {
+    std::string error;
+    bool changed = false;
+};
+
+inline LodEditorGpuCategoryResult updateLodEditorGpuCategory(MStore& store, GPUMemory& memory,
+    SceneObject& object, const std::vector<LodMeshInfoMetadata>& meshes, std::optional<int> category)
+{
+    LodEditorGpuCategoryResult result;
+    if (!category || !sceneEditorLodCategoryValid(*category)) {
+        result.error = "The assigned category is not a built-in GPU LOD category.";
+        return result;
+    }
+    size_t modelCount = 0;
+    for (ModelIndex index = object.index; index.isValid(); index = store.getGPUModel(&object, index)->next) ++modelCount;
+    if (meshes.empty() || modelCount != meshes.size()) {
+        result.error = "The LOD primitive list does not match the preview object.";
+        return result;
+    }
+    for (const auto& primitive : meshes) {
+        for (int level = 0; level <= LOD_ENTRIES[*category].max_index_used; ++level) {
+            if (!primitive.meshIndex[level].isValid()) {
+                result.error = "The assigned GPU category requires LOD levels missing from the object.";
+                return result;
+            }
+        }
+    }
+    for (ModelIndex index = object.index; index.isValid();) {
+        GPUModel* model = store.getGPUModel(&object, index);
+        if (model->material_lod_category != *category) {
+            model->material_lod_category = *category;
+            memory.updateElement(BufferType::ModelsMoving, *model, index.raw());
+            result.changed = true;
+        }
+        index = model->next;
+    }
+    return result;
+}
+
 struct LodEditorPrimitiveResult {
     std::optional<float> distance;
     std::optional<float> scaledDistance;
