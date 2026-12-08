@@ -318,6 +318,15 @@ void LODEditor::buildCustomUI() {
             ImGui::OpenPopup("Select LOD object");
         }
         ImGui::SameLine();
+        if (ImGui::Checkbox("Simulate LOD", &displayParams.simulateLod) && displayParams.lodObject != nullptr) {
+            auto& memory = engine->globalRendering.gpuMemory;
+            setLodEditorSimulation(engine->mstore, memory, *displayParams.lodObject, displayParams.simulateLod);
+            memory.flushBuffer(BufferType::ModelsMoving);
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {
+            ImGui::SetTooltip("App-side LOD simulation is not implemented yet.");
+        }
+        ImGui::SameLine();
         if (ImGui::Button("Display C++ Definitions")) {
             displayParams.showLodDefinitionsWindow = true;
         }
@@ -501,7 +510,7 @@ void LODEditor::selectLodObject(int meshFileIndex, MeshInfoIndex meshIndex)
         return;
     }
 
-    SceneObject* object = replaceLodEditorObject(engine->mstore, engine->globalRendering.gpuMemory, file, meshIndex, *category);
+    SceneObject* object = replaceLodEditorObject(engine->mstore, engine->globalRendering.gpuMemory, file, meshIndex, *category, displayParams.simulateLod);
     displayParams.lodObject = object;
     displayParams.lodObjectKey.reset();
     displayParams.lodObjectCategories.clear();

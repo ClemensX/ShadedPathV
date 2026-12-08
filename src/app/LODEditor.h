@@ -43,6 +43,7 @@ struct LODEditorDisplayParams
     // LOD definition edits are editor-only and are not saved or applied to the renderer.
     SceneObject* lodObject = nullptr;
     std::optional<std::pair<bool, int>> lodObjectKey; // moving flag and scene object index
+    bool simulateLod = true;
     bool showLodObjectDialog = false;
     bool showLodDefinitionsWindow = false;
     std::vector<LODEditorLodDefinition> lodDefinitions;

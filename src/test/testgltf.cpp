@@ -595,12 +595,12 @@ TEST_F(GLTFParserTest, LodEditorReplacesSingleMovingObject) {
     const MeshInfoIndex sphere = file->lodInfos[1][0].meshIndex[0];
     const auto category = lodEditorCompatibleCategory(*file, cylinder);
     ASSERT_TRUE(category);
-    SceneObject* object = replaceLodEditorObject(store, memory, *file, cylinder, *category);
+    SceneObject* object = replaceLodEditorObject(store, memory, *file, cylinder, *category, true);
     ASSERT_NE(object, nullptr);
     EXPECT_EQ(store.getMovingSceneObjectCount(), 1u);
     EXPECT_EQ(store.getSceneObjectCount(), 0u);
     EXPECT_TRUE(object->flags.hasFlag(MeshFlags::RENDER_TYPE_MOVING));
-    EXPECT_TRUE(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD));
+    EXPECT_FALSE(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD));
     EXPECT_EQ(object->pos, vec3(0.0f));
     EXPECT_EQ(object->rot, vec3(0.0f));
     EXPECT_EQ(object->scale, vec3(1.0f));
@@ -608,7 +608,7 @@ TEST_F(GLTFParserTest, LodEditorReplacesSingleMovingObject) {
     for (ModelIndex index = object->index; index.isValid();) {
         GPUModel* model = store.getGPUModel(object, index);
         GPUModelParam* param = store.getGPUModelParam(index);
-        EXPECT_NE(model->flags & PBRShader::MODEL_RENDER_FLAG_GPU_LOD, 0u);
+        EXPECT_EQ(model->flags & PBRShader::MODEL_RENDER_FLAG_GPU_LOD, 0u);
         EXPECT_EQ(model->material_lod_category, *category);
         EXPECT_EQ(param->pos, vec3(0.0f));
         EXPECT_EQ(param->rot, vec3(0.0f));
@@ -620,6 +620,22 @@ TEST_F(GLTFParserTest, LodEditorReplacesSingleMovingObject) {
     EXPECT_EQ(memory.getElementCount(BufferType::ModelsMoving), 2u);
     EXPECT_EQ(memory.getElementCount(BufferType::ModelsParam), 2u);
     store.validate();
+    setLodEditorSimulation(store, memory, *object, false);
+    EXPECT_TRUE(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD));
+    for (ModelIndex index = object->index; index.isValid();) {
+        GPUModel* model = store.getGPUModel(object, index);
+        EXPECT_NE(model->flags & PBRShader::MODEL_RENDER_FLAG_GPU_LOD, 0u);
+        EXPECT_EQ(model->material_lod_category, *category);
+        index = model->next;
+    }
+    setLodEditorSimulation(store, memory, *object, true);
+    EXPECT_FALSE(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD));
+    for (ModelIndex index = object->index; index.isValid();) {
+        GPUModel* model = store.getGPUModel(object, index);
+        EXPECT_EQ(model->flags & PBRShader::MODEL_RENDER_FLAG_GPU_LOD, 0u);
+        EXPECT_EQ(model->material_lod_category, *category);
+        index = model->next;
+    }
 
     object->pos = vec3(2.0f, 3.0f, 4.0f);
     object->rot = vec3(0.2f, 0.3f, 0.4f);
@@ -635,13 +651,16 @@ TEST_F(GLTFParserTest, LodEditorReplacesSingleMovingObject) {
     }
     store.validate();
 
-    EXPECT_EQ(replaceLodEditorObject(store, memory, *file, MeshInfoIndex::invalid(), *category), nullptr);
+    EXPECT_EQ(replaceLodEditorObject(store, memory, *file, MeshInfoIndex::invalid(), *category, true), nullptr);
     EXPECT_EQ(store.getMovingSceneObjectCount(), 1u);
     EXPECT_EQ(store.getGPUModel(store.getMovingSceneObject(0))->meshNumber, cylinder);
-    object = replaceLodEditorObject(store, memory, *file, sphere, *category);
+    object = replaceLodEditorObject(store, memory, *file, sphere, *category, false);
     ASSERT_NE(object, nullptr);
     EXPECT_EQ(store.getMovingSceneObjectCount(), 1u);
     EXPECT_EQ(store.getSceneObjectCount(), 0u);
+    EXPECT_TRUE(object->flags.hasFlag(MeshFlags::MESH_TYPE_LOD));
+    EXPECT_NE(store.getGPUModel(object)->flags & PBRShader::MODEL_RENDER_FLAG_GPU_LOD, 0u);
+    EXPECT_EQ(store.getGPUModel(object)->material_lod_category, *category);
     EXPECT_EQ(store.getGPUModel(object)->meshNumber, sphere);
     EXPECT_EQ(memory.getElementCount(BufferType::ModelsMoving), 1u);
     EXPECT_EQ(memory.getElementCount(BufferType::ModelsParam), 1u);
