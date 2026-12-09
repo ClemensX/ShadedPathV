@@ -51,9 +51,9 @@ int mainOne(int argc, char* argv[])
     //Loader app;
     //MeshManager app;
     //Rocks app;
-    //Forest app;
+    Forest app;
     //glbLodMerger app; // vr not supported
-    LODEditor app;
+    //LODEditor app;
     //SceneEditor app;
 
     Log("main() start!\n");

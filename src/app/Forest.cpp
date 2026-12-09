@@ -56,16 +56,26 @@ void Forest::init() {
     MeshFlagsCollection meshFlags;
     //meshFlags.setFlag(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER);
     //meshFlags.setFlag(MeshFlags::MESHLET_DEBUG_COLORS);
+    //meshFlags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+    MStore& mstore = engine->mstore;
 
-    engine->meshStore.loadMesh("forestv2_cmp.glb", "LogoBox", meshFlags);
+    MeshFile* loaded = mstore.loadMesh("forestv2_cmp.glb", "LogoBox", meshFlags);
     //engine->meshStore.loadMesh("forestv2HD_cmp.glb", "LogoBox", meshFlags);
     //engine->meshStore.loadMesh("terrain_forest_small_cmp.glb", "LogoBox", meshFlags);
     //engine->meshStore.loadMesh("ObjectTest_cmp.glb", "LogoBox", meshFlags);
     //engine->meshStore.loadMesh("terrain_forest_cmp.glb", "LogoBox", meshFlags);// alterObjectCoords = true;
 
+    assert(loaded->allMeshes.size() == 1);
+    MeshInfoIndex infoIndex = loaded->allMeshes[0].meshIndex;
+    terrainMeta = mstore.getMeshMetadata(infoIndex);
+    SceneObject* terrainObject = engine->mstore.addObject(infoIndex, glm::vec3(0.0f), meshFlags);
+    mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+    mstore.prepareGPUModels(terrainObject, baseTransform);
+
+    meshFlags.setFlag(MeshFlags::MESH_TYPE_LOD);
     engine->objectStore.createGroup("group");
     //object = engine->objectStore.addObject("group", "LogoBox", vec3(0.0f, 14.38f * 2.5f, 0.0f));
-    object = engine->objectStore.addObject("group", "LogoBox", vec3(0.0f, 13.3f, 0.0f));
+    //object = engine->objectStore.addObject("group", "LogoBox", vec3(0.0f, 13.3f, 0.0f));
 
     if (false) {
         engine->meshStore.loadMesh("Grass_C_lod_cmp.glb", "Grass_C", meshFlags);
@@ -103,7 +113,7 @@ void Forest::init() {
 
         engine->meshStore.loadMesh("smallrock_C_lod_cmp.glb", "SmallRock_C", meshFlags);
         engine->meshStore.getMesh("SmallRock_C")->material.lod_category = LOD_CATEGORY_GENERAL;
-    } else {
+    } else if (false) {
         engine->meshStore.loadMesh("Acacia_A_lod_cmp.glb", "Acacia_A", meshFlags);
         engine->meshStore.getMesh("Acacia_A")->material.lod_category = LOD_CATEGORY_GENERAL;
 
@@ -196,33 +206,33 @@ void Forest::init() {
 
     Log("INFO: Total objects created: " << engine->objectStore.getSortedList().size() << std::endl);
 
-    object->enableDebugGraphics = false;
+    //object->enableDebugGraphics = false;
     if (alterObjectCoords) {
         // turn upside down
-        object->rot() = vec3(PI_half, 0.0, 0.0f);
+        //object->rot() = vec3(PI_half, 0.0, 0.0f);
     }
     BoundingBox box;
-    object->getBoundingBoxWorld(box, mat4(1.0f));
+    //object->getBoundingBoxWorld(box, mat4(1.0f));
     Log(" object max values: " << box.max.x << " " << box.max.y << " " << box.max.z << std::endl);
     float scale = 1.0f;
-    if (false) {
-        // scale to have 1m cube diameter for LOD 0 object:
-        float diameter = length(box.max - box.min);
-        scale = 1.732f / diameter;
-        //scale *= 12.0f;
-        scale = 1.0f;
-        object->scale() = vec3(scale);
-        object->enabled = true;
-        object->useGpuLod = true;
-        object->enableDebugGraphics = false;
-    }
+    //if (false) {
+    //    // scale to have 1m cube diameter for LOD 0 object:
+    //    float diameter = length(box.max - box.min);
+    //    scale = 1.732f / diameter;
+    //    //scale *= 12.0f;
+    //    scale = 1.0f;
+    //    object->scale() = vec3(scale);
+    //    object->enabled = true;
+    //    object->useGpuLod = true;
+    //    object->enableDebugGraphics = false;
+    //}
 
     // 2 square km world size
     world.setWorldSize(2048.0f, 382.0f, 2048.0f);
     bool generateCubemaps = false;
     // transform terrain to world size
     //engine->textureStore.loadTexture("nebula.ktx2", "skyboxTexture");
-    engine->textureStore.loadTexture("cube_sky.ktx2", "skyboxTexture");
+    engine->textureStore.loadTexture("sky.ktx2", "skyboxTexture");
     if (generateCubemaps) {
         // generating cubemaps makes shader debugPrintf failing, so we load pre-generated cubemaps
         engine->textureStore.generateCubemaps("skyboxTexture");
@@ -237,6 +247,14 @@ void Forest::init() {
     PBRShader::LightSource ls;
     ls.color = vec3(1.0f);
     ls.position = vec3(75.0f, 30.5f, -40.0f);
+
+    GPUFrameParam frameParam;
+    engine->shaders.pbrShader.fillStandardFrameParams(frameParam);
+    engine->shaders.pbrShader.changeLightSource(frameParam, ls.color, ls.position);
+    frameParam.intensity = 1.0f; // adjust sun light intensity
+    engine->shaders.pbrShader.setFrameParam(frameParam, 0);
+    //engine->mstore.debugStationaryModels();
+
     engine->shaders.pbrShader.changeLightSource(ls.color, ls.position);
     engine->shaders.pbrShader.initialUpload(true);
 
@@ -284,6 +302,7 @@ void Forest::prepareFrame(FrameResources* fr)
         //object->enabled = false;
     }
     engine->shaders.lineShader.clearLocalLines(tr);
+    engine->mstore.debugGraphics(tr, true, false, false, false);
     // cube
     CubeShader::UniformBufferObject cubo{};
     CubeShader::UniformBufferObject cubo2{};
@@ -310,7 +329,7 @@ void Forest::prepareFrame(FrameResources* fr)
     engine->shaders.pbrShader.uploadToGPU(tr, pubo, pubo2);
 
     // we only need to update dynamic model UBOs for first few frames, afterwards they remain static
-    if (tr.frameNum < 4) {
+    if (false && tr.frameNum < 4) {
         for (auto& wo : engine->objectStore.getSortedList()) {
             //Log(" adapt object " << obj.get()->objectNum << endl);
             //WorldObject *wo = obj.get();
@@ -327,7 +346,8 @@ void Forest::prepareFrame(FrameResources* fr)
             //        << buf->boundingBox.max.x << " " << buf->boundingBox.max.y << " " << buf->boundingBox.max.z << endl);
             //}
             //buf->boundingBox = wo->perFrameBB;
-            if (!object->enabled)   buf->disableRendering();
+
+            //if (!object->enabled)   buf->disableRendering();
             if (wo->enableDebugGraphics) engine->meshStore.debugGraphics(wo, tr, modeltransform, true, false, false, false);
             engine->objectStore.stopWorking(tr, wo);
             // debug info for one obect:

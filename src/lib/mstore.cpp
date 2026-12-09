@@ -718,6 +718,7 @@ SceneObject* MStore::addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlag
 	}
 	obj->pos = pos;
 	obj->flags = flags;
+    obj->scale = glm::vec3(1.0f);
 	// now append models (and model params if moving) to this scene object:
 	while (mesh_index.isValid()) {
 		GPUMeshInfo* meshInfo = getGPUMeshInfo(mesh_index);
@@ -1353,10 +1354,16 @@ void MStore::getFileInfosForMesh(MeshInfoIndex meshIndex, MeshFile& meshFile, Me
 void MStore::debugGraphics(FrameResources& fr, bool drawBoundingBox, bool drawVertices, bool drawNormals, bool drawMeshletBoundingBoxes, glm::vec4 colorVertices, glm::vec4 colorNormal, glm::vec4 colorBoxes, float normalLineLength)
 {
     // iterate through all moving objects:
-    for (int i = 0; i < getMovingSceneObjectCount(); i++) {
+	for (int i = 0; i < getMovingSceneObjectCount(); i++) {
 		SceneObject* so = getMovingSceneObject(i);
-        if (so->flags.hasFlag(MeshFlags::RENDER_DISABLE)) continue; // skip disabled objects
-        debugGraphicsObject(so, fr, drawBoundingBox, drawVertices, drawNormals, drawMeshletBoundingBoxes, colorVertices, colorNormal, colorBoxes, normalLineLength);
+		if (so->flags.hasFlag(MeshFlags::RENDER_DISABLE)) continue; // skip disabled objects
+		debugGraphicsObject(so, fr, drawBoundingBox, drawVertices, drawNormals, drawMeshletBoundingBoxes, colorVertices, colorNormal, colorBoxes, normalLineLength);
+	}
+	for (int i = 0; i < getSceneObjectCount(); i++) {
+		Log("loop " << i << endl);
+		SceneObject* so = getSceneObject(i);
+		if (so->flags.hasFlag(MeshFlags::RENDER_DISABLE)) continue; // skip disabled objects
+		debugGraphicsObject(so, fr, drawBoundingBox, drawVertices, drawNormals, drawMeshletBoundingBoxes, colorVertices, colorNormal, colorBoxes, normalLineLength);
 	}
 }
 
@@ -1427,7 +1434,7 @@ void MStore::debugGraphicsObject(SceneObject* so, FrameResources& fr, bool drawB
 	prepareGPUModels(so, base);
 	ModelIndex mi = so->index;
 	while (mi.isValid()) {
-		GPUModel* gpuModel = getGPUMovingModel(mi);
+		GPUModel* gpuModel = getGPUModel(so, mi);//getGPUMovingModel(mi);
 		if (!(gpuModel->flags & PBRShader::MODEL_RENDER_FLAG_DISABLE)) {
 			GPUMeshInfo* meshInfo = getGPUMeshInfo(gpuModel->meshNumber);
 			MeshInfoMetadata* meta = getMeshMetadata(meshInfo->index);
