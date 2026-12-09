@@ -17,7 +17,7 @@ struct MeshInfoMetadata {
     std::vector<PBRShader::PackedMeshletDesc> outMeshletDesc;
     std::vector<uint8_t> outLocalIndexPrimitivesBuffer;   // local indices for primitives (3 indices per triangle)
     std::vector<uint32_t> outGlobalIndexBuffer; // vertex indices into vertex buffer
-    uint32_t meshFileIndex; // link back to MeshFile vector
+    uint32_t meshFileIndex = UINT32_MAX; // link back to MeshFile vector
     bool boundingBoxAlreadySet = false;
     bool meshletStorageFileFound = false; // true if meshlet storage file was found and loaded
     const bool hasMeshlets() const {

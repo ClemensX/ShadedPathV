@@ -918,6 +918,8 @@ MeshInfoIndex MStore::createMeshFromVertsAndIndices(std::string id, std::vector<
 	meshInfo.index = MeshInfoIndex{ static_cast<uint32_t>(0) }; // will be updated later when added to global buffers
 	meshInfo.material = MaterialIndex{ static_cast<uint32_t>(0) }; // will be updated later when added to global buffers
 
+	// for generated meshes we have to fix file indexes (usually done in gltf parsing):
+	meshMeta.meshFileIndex = 0;
 	engine->mstore.addToGlobalBuffers(gpuMeshInfos, gpuMeshMetadata, gpuMaterialInfos, gpuMaterialMetadata);
 
     // we know we added one mesh, so index is the latest mesh index in the global buffer:
@@ -925,6 +927,10 @@ MeshInfoIndex MStore::createMeshFromVertsAndIndices(std::string id, std::vector<
 	MeshFileEntry entry{};
 	entry.name = meshName;
 	entry.meshIndex = latestMeshIndex;
+	// for generated meshes we have to fix file indexes (usually done in gltf parsing):
+	entry.fileIndex = 0;
+
+
 	meshFile.allMeshes.push_back(entry);
     meshFile.mainMeshes.push_back(entry);
 	//metadata->meshFileIndex = meshFiles.size();
@@ -1234,6 +1240,9 @@ void MStore::calculateMeshlets(GPUMeshInfo* mesh, uint32_t meshlet_flags, uint32
 	// testing generated meshlets:
 	meta->meshletsForMesh.verifyMeshletCoverage(true);
 	meta->meshletsForMesh.verifyMeshletAdjacency(true);
+	if (meta->meshFileIndex == UINT32_MAX) {
+        Error("Mesh metadata has invalid meshFileIndex: " + string(meta->name));
+	}
     auto flags = meshFiles[meta->meshFileIndex].flags;
 	if (flags.hasFlag(MeshFlags::MESHLET_DEBUG_COLORS)) {
 		applyDebugMeshletColorsToVertices(mesh);
