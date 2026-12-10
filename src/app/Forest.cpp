@@ -121,6 +121,15 @@ void Forest::init() {
         engine->meshStore.getMesh("Rock_A")->material.lod_category = LOD_CATEGORY_SIMPLE_STONE;
         //engine->meshStore.loadMesh("smallrock_B_lod_cmp.glb", "SmallRock_B", meshFlags);
         //engine->meshStore.getMesh("SmallRock_B")->material.lod_category = LOD_CATEGORY_GENERAL;
+    } else {
+        // new 
+        mstore.loadMesh("Acacia_A_lod.glb", "Acacia_A", meshFlags);
+        MeshFile* meshFile = mstore.getMeshFileByID("Acacia_A");
+        MeshInfoIndex meshIndex = meshFile->mainMeshes[0].meshIndex;
+        SceneObject* object = mstore.addObject(meshIndex, vec3(0.0f, 0.0f, 0.0f), meshFlags, LOD_CATEGORY_GENERAL);
+        mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+        //mstore.updateMovingModelParams(object); lny< for moving objects
+        engine->mstore.prepareGPUModels(object, baseTransform);
     }
 
 
@@ -212,24 +221,12 @@ void Forest::init() {
         //object->rot() = vec3(PI_half, 0.0, 0.0f);
     }
     BoundingBox box;
-    //object->getBoundingBoxWorld(box, mat4(1.0f));
+    mstore.getBoundingBoxWorld(terrainObject, box);
     Log(" object max values: " << box.max.x << " " << box.max.y << " " << box.max.z << std::endl);
-    float scale = 1.0f;
-    //if (false) {
-    //    // scale to have 1m cube diameter for LOD 0 object:
-    //    float diameter = length(box.max - box.min);
-    //    scale = 1.732f / diameter;
-    //    //scale *= 12.0f;
-    //    scale = 1.0f;
-    //    object->scale() = vec3(scale);
-    //    object->enabled = true;
-    //    object->useGpuLod = true;
-    //    object->enableDebugGraphics = false;
-    //}
 
     // 2 square km world size
     world.setWorldSize(2048.0f, 382.0f, 2048.0f);
-    bool generateCubemaps = false;
+    bool generateCubemaps = true;
     // transform terrain to world size
     //engine->textureStore.loadTexture("nebula.ktx2", "skyboxTexture");
     engine->textureStore.loadTexture("sky.ktx2", "skyboxTexture");
@@ -251,7 +248,7 @@ void Forest::init() {
     GPUFrameParam frameParam;
     engine->shaders.pbrShader.fillStandardFrameParams(frameParam);
     engine->shaders.pbrShader.changeLightSource(frameParam, ls.color, ls.position);
-    frameParam.intensity = 1.0f; // adjust sun light intensity
+    frameParam.intensity = 10.0f; // adjust sun light intensity
     engine->shaders.pbrShader.setFrameParam(frameParam, 0);
     //engine->mstore.debugStationaryModels();
 

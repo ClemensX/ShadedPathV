@@ -117,6 +117,8 @@ public:
     // for on-the-fly generated meshes we need to create internal GPU mesh structures from verts and indices
     MeshInfoIndex createMeshFromVertsAndIndices(std::string id, std::vector<PBRShader::Vertex>& verts, std::vector<uint32_t>& indices, MeshFlagsCollection flags = MeshFlagsCollection(), std::string baseColorTextureId = "");
 
+    // get scene object bounding box in world coords
+    void getBoundingBoxWorld(SceneObject* obj, BoundingBox& box);
     // return the mesh bounding box from raw mesh data. No transforms applied. Will never change after initial calculation.
     void getBoundingBox(BoundingBox& box, GPUMeshInfo& meshInfo);
     bool checkBoundingBoxPlausibility(MeshInfoIndex meshIndex);

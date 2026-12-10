@@ -146,10 +146,13 @@ void Loader::init() {
     //engine->mstore.loadMesh("cube_single.gltf", "SingleMesh", flags);
     //engine->mstore.loadMesh("DamagedHelmet_cmp.glb", "SingleMesh", flags);
     flags.setFlag(MeshFlags::MESH_TYPE_LOD);
-    engine->mstore.loadMesh("test_multi_prim_lod.gltf", "Mesh", flags);
+    //engine->mstore.loadMesh("test_multi_prim_lod.gltf", "Mesh", flags);
+    //engine->mstore.loadMesh("tree_lod_primitives.gltf", "Mesh", flags);
+    engine->mstore.loadMesh("Acacia_A_lod.glb", "Mesh", flags);
     int meshNum = 0;
     MeshFile* loaded = mstore.getMeshFileByID("Mesh"); // ensure we can retrieve the mesh file by ID
-    MeshInfoIndex meshIndex = loaded->byName("Sphere").meshIndex;
+    //MeshInfoIndex meshIndex = loaded->byName("Sphere").meshIndex;
+    MeshInfoIndex meshIndex = loaded->mainMeshes[meshNum].meshIndex;
     auto meshInfo = mstore.getGPUMeshInfo(meshIndex);
     const auto meshMetadata = mstore.getMeshMetadata(meshIndex);
     Log("Loaded from mesh file: " << loaded->id << ", mesh index: " << loaded->allMeshes[meshNum].meshIndex.asSize() << ", global mesh index: " << static_cast<uint32_t>(meshInfo->index) << ", material index: " << meshInfo->material.asSize() << std::endl);
@@ -162,9 +165,12 @@ void Loader::init() {
     // add mesh vertices to line shader for debug display:
     vector<LineDef> lines;
     //Util::drawMeshAsLines(lines, meshMetadata->vertices, meshMetadata->indices, Colors::Yellow);
-    GPUMaterial* mat = engine->mstore.getGPUMaterial(meshInfo->material);
-    mat->lod_category = LOD_CATEGORY_SMALL_GRASS;
-    SceneObject* object = engine->mstore.addObject(meshInfo->index, vec3(0.0f, 0.0f, 0.0f), flags);
+
+    // setting the material lod_category is not enough without updating the GPU material buffer
+    //GPUMaterial* mat = engine->mstore.getGPUMaterial(meshInfo->material);
+    //mat->lod_category = LOD_CATEGORY_SMALL_GRASS;
+
+    SceneObject* object = engine->mstore.addObject(meshInfo->index, vec3(0.0f, 0.0f, 0.0f), flags, LOD_CATEGORY_GENERAL);
     //SceneObject* object2 = engine->mstore.addObject(meshInfo->index, vec3(20.1f, 0.2f, 0.3f));
     // disable first object:
     //object->flags.setFlag(MeshFlags::RENDER_DISABLE);

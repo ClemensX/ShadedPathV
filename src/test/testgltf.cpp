@@ -464,7 +464,7 @@ TEST_F(GLTFParserTest, MultiMesh_TwoPartTree) {
     // check transform:
     mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
     mstore.prepareGPUModels(object, baseTransform);
-    EXPECT_NE(model->model, mat4(1.0)) << "Model transform should be updated";
+    EXPECT_EQ(model->model, mat4(1.0)) << "Model transform should be identity";
     EXPECT_EQ(model->model, model2->model) << "Models transform should be the same for each primitive (gltf transform will be applied in shader)";
 
     // check main meshes list:

@@ -175,6 +175,11 @@ bool namesSimilar(const std::string& name1, const std::string& name2)
 		}
 		return name.substr(0, end);
 		};
+	// we consider names similar if one is prefix of another:
+    if (name1.starts_with(name2) || name2.starts_with(name1)) {
+        return true;
+    }
+    // no prefixes - try to match by removing number suffixes and dots:
 	std::string base1 = stripTrailingNumbers(name1);
 	std::string base2 = stripTrailingNumbers(name2);
 	base1 = stripTrailingDots(base1);
@@ -195,6 +200,7 @@ void MStore::collectLodInfos(MeshFile* mfile)
         std::string name;
         int index;
     };
+	// unique names mean separate meshes in one gltf file, try to organize all file meshes by their unique name:
 	vector<NameIndexPair> uniqueNames;
 	for (int i = 0; i < mfile->mainMeshes.size(); ++i) {
 		auto& entry = mfile->mainMeshes[i];
@@ -311,6 +317,7 @@ void MStore::collectLodInfos(MeshFile* mfile)
 
     // validate lod info:
 	debugListMeshes();
+	debugListLodsOfFile(mfile);
 	validateLods(mfile);
 
 	//// list lod infos:
@@ -369,10 +376,10 @@ void MStore::validateLods(MeshFile* mfile)
 {
 	for (int baseIndex = 0; baseIndex < mfile->lodInfos.size(); baseIndex++) {
         auto& primVector = mfile->lodInfos[baseIndex];
-        for (int primIndex = 0; primIndex < primVector.size(); primIndex++) {
-            auto& lodInfo = primVector[primIndex];
+		for (int primIndex = 0; primIndex < primVector.size(); primIndex++) {
+			auto& lodInfo = primVector[primIndex];
 			validateLod(lodInfo);
-        }
+		}
 	}
 }
 
@@ -398,6 +405,14 @@ void MStore::validateLod(LodMeshInfoMetadata& lodInfo)
         size_t lowMeshNumber = lowMesh->index.asSize();
         size_t highMeshNumber = highMesh->index.asSize();
         string errorMsg = " low: " + lowName + " (" + std::to_string(lowMeshNumber) + ") vs high " + highName + " (" + std::to_string(highMeshNumber) + ")\n";
+
+		// if material changed, we could have reduced primitive count and should skip tests
+		if (lowMesh->material != highMesh->material) {
+			//Error("MStore::validateLod: LOD meshes have different materials");
+			continue;
+		}
+
+
 		// check if lower mesh has increased detail:
 		if (lowMeta->vertices.size() > highMeta->vertices.size()) {
 			Error("MStore::validateLod: Lower LOD mesh has more vertices than higher LOD mesh" + errorMsg);
@@ -421,10 +436,6 @@ void MStore::validateLod(LodMeshInfoMetadata& lodInfo)
 			//Log("WARNING: MStore::validateLod: Lower LOD mesh has same meshlet count as higher LOD mesh" + errorMsg);
 		}
 
-		// all lod meshes (for one primitive) should have the same material:
-		if (lowMesh->material != highMesh->material) {
-			Error("MStore::validateLod: LOD meshes have different materials");
-		}
 	}
 }
 
@@ -1100,6 +1111,20 @@ void MStore::getBoundingBox(BoundingBox& box, GPUMeshInfo& meshInfo)
 	meta->boundingBoxAlreadySet = true;
 }
 
+void MStore::getBoundingBoxWorld(SceneObject* obj, BoundingBox& box)
+{
+	GPUModel* model = getGPUModel(obj);
+    GPUMeshInfo* meshInfo = getGPUMeshInfo(model->meshNumber);
+
+	// get BB in raw object coords:
+	getBoundingBox(box, *meshInfo);
+	// get BB in world coords:
+	vec4 bbMinWorld = model->model * vec4(box.min, 1.0);
+	vec4 bbMaxWorld = model->model * vec4(box.max, 1.0);
+	box.min = vec3(bbMinWorld) / bbMinWorld.w;
+	box.max = vec3(bbMaxWorld) / bbMaxWorld.w;
+}
+
 bool MStore::checkBoundingBoxPlausibility(MeshInfoIndex meshIndex)
 {
     GPUMeshInfo* mi = getGPUMeshInfo(meshIndex);
@@ -1360,7 +1385,6 @@ void MStore::debugGraphics(FrameResources& fr, bool drawBoundingBox, bool drawVe
 		debugGraphicsObject(so, fr, drawBoundingBox, drawVertices, drawNormals, drawMeshletBoundingBoxes, colorVertices, colorNormal, colorBoxes, normalLineLength);
 	}
 	for (int i = 0; i < getSceneObjectCount(); i++) {
-		Log("loop " << i << endl);
 		SceneObject* so = getSceneObject(i);
 		if (so->flags.hasFlag(MeshFlags::RENDER_DISABLE)) continue; // skip disabled objects
 		debugGraphicsObject(so, fr, drawBoundingBox, drawVertices, drawNormals, drawMeshletBoundingBoxes, colorVertices, colorNormal, colorBoxes, normalLineLength);
@@ -1490,7 +1514,8 @@ void MStore::debugListMeshes()
 	for (int i = 0; i < meshcount; i++) {
 		GPUMeshInfo* meshInfo = getGPUMeshInfo(static_cast<MeshInfoIndex>(i));
         MeshInfoMetadata* meta = getMeshMetadata(static_cast<MeshInfoIndex>(i));
-        Log("Mesh " << i << ": " << meta->name << ", vertices: " << meta->vertices.size() << ", indices: " << meta->indices.size() << ", meshlets: " << meta->meshletsForMesh.meshlets.size() << endl);
+        Log("Mesh " << i << ": " << meta->name << ", vertices: " << meta->vertices.size() << ", indices: " << meta->indices.size() << ", meshlets: " << meta->meshletsForMesh.meshlets.size()
+			<< ", material: " << meshInfo->material.asSize() << endl);
 	}
 }
 
