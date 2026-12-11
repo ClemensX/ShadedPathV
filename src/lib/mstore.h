@@ -36,13 +36,20 @@ public:
         return meshFiles;
     }
 
-    int32_t getMeshFileIndexByID(std::string id) const {
+    int32_t findMeshFileIndexByID(std::string id) const {
         auto it = meshFileIDs.find(id);
         if (it != meshFileIDs.end()) {
             int index = it->second;
             if (index >= 0 && index < meshFiles.size()) {
                 return index;
             }
+        }
+        return -1;
+    }
+    int32_t getMeshFileIndexByID(std::string id) const {
+        int index = findMeshFileIndexByID(id);
+        if (index >= 0) {
+            return index;
         }
         Error("MStore::getMeshFileIndexByID: Mesh file ID not found:");
         return -1; // keep compiler happy

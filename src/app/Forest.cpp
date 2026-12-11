@@ -126,10 +126,9 @@ void Forest::init() {
         mstore.loadMesh("Acacia_A_lod.glb", "Acacia_A", meshFlags);
         MeshFile* meshFile = mstore.getMeshFileByID("Acacia_A");
         MeshInfoIndex meshIndex = meshFile->mainMeshes[0].meshIndex;
-        SceneObject* object = mstore.addObject(meshIndex, vec3(0.0f, 0.0f, 0.0f), meshFlags, LOD_CATEGORY_GENERAL);
-        mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
-        //mstore.updateMovingModelParams(object); lny< for moving objects
-        engine->mstore.prepareGPUModels(object, baseTransform);
+        GPUMeshInfo* gpuMeshInfo = mstore.getGPUMeshInfo(meshIndex);
+        GPUMaterial* gpuMaterial = mstore.getGPUMaterial(gpuMeshInfo->material);
+        gpuMaterial->lod_category = LOD_CATEGORY_GENERAL;
     }
 
 
@@ -143,9 +142,16 @@ void Forest::init() {
         if (limitBiomeName != nullptr && biomeObject.Name != *limitBiomeName) {
             continue;
         }
+        MeshFile* meshFile = nullptr;
+
         // check if we have loaded this asset, skip otherwise:
-        MeshInfo* mesh = engine->meshStore.getMesh(biomeObject.Name);
-        if (mesh == nullptr) {
+        //MeshInfo* mesh = engine->meshStore.getMesh(biomeObject.Name);
+        int index = mstore.findMeshFileIndexByID(biomeObject.Name);
+        if (index >= 0) {
+            meshFile = mstore.getMeshFileByID(biomeObject.Name);
+        }
+
+        if (meshFile == nullptr) {
             Log("WARNING: Skipping biome object " << wc->getPathInstanceName(biomeObject) << " as mesh not loaded" << endl);
             continue;
         }
@@ -183,9 +189,16 @@ void Forest::init() {
                 float angle;
                 //MathHelper::getAxisAngleFromQuaternion(quatRotation, rotation, angle);
 
-                auto obj = engine->objectStore.addObject("flora", biomeObject.Name, pos);
-                obj->rot() = rotation;
-                obj->useGpuLod = true;
+                MeshInfoIndex meshIndex = meshFile->mainMeshes[0].meshIndex;
+                GPUMeshInfo* gpuMeshInfo = mstore.getGPUMeshInfo(meshIndex);
+                GPUMaterial* gpuMaterial = mstore.getGPUMaterial(gpuMeshInfo->material);
+                SceneObject* object = mstore.addObject(meshIndex, pos, meshFlags);
+                mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+                object->rot = rotation;
+
+                ////auto obj = engine->objectStore.addObject("flora", biomeObject.Name, pos);
+                ////obj->rot() = rotation;
+                ////obj->useGpuLod = true;
 
                 //float scale = instance.s.x; // uniform scale
                 //obj->scale() = vec3((100000.0f * scale) - 0.5f);
@@ -200,15 +213,19 @@ void Forest::init() {
 
                 // Determine normalization factor so largest axis becomes 1.0 (if your GLBs are already normalized, this becomes ~1.0)
                 BoundingBox meshBB{};
-                mesh->getBoundingBox(meshBB); // local/model-space bounds of the mesh
+                mstore.getBoundingBox(meshBB, *gpuMeshInfo);
+                //mesh->getBoundingBox(meshBB); // local/model-space bounds of the mesh
                 const glm::vec3 bbSize = meshBB.max - meshBB.min;
                 const float largestAxis = std::max(bbSize.x, std::max(bbSize.y, bbSize.z));
                 const float normalizeFactor = (largestAxis > 0.0f) ? (1.0f / largestAxis) : 1.0f;
 
                 // Final uniform scale = normalization * WC ModelScale * per-instance scale
                 const float finalScale = normalizeFactor * modelScale * instanceScale;
-                obj->scale() = glm::vec3(finalScale * 1024.0f);
+                //obj->scale() = glm::vec3(finalScale * 1024.0f);
+                object->scale = glm::vec3(finalScale * 1024.0f);
 
+
+                engine->mstore.prepareGPUModels(object, baseTransform);
             }
         }
     }

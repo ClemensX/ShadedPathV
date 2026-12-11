@@ -730,6 +730,7 @@ SceneObject* MStore::addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlag
 	obj->pos = pos;
 	obj->flags = flags;
     obj->scale = glm::vec3(1.0f);
+    uint32_t firstLodFromMaterial = LOD_CATEGORY_UNUSED; // convenience: if the material has a LOD category for first primitive, we also use it to initialite the other primitives
 	// now append models (and model params if moving) to this scene object:
 	while (mesh_index.isValid()) {
 		GPUMeshInfo* meshInfo = getGPUMeshInfo(mesh_index);
@@ -761,8 +762,14 @@ SceneObject* MStore::addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlag
                 GPUMaterial* material = getGPUMaterial(meshInfo->material);
 				if (material->lod_category != LOD_CATEGORY_UNUSED) {
 					model->material_lod_category = material->lod_category;
-				}
-				else Error("MStore::addObject: LOD category not set in material or by caller");
+					if (firstLodFromMaterial == LOD_CATEGORY_UNUSED) {
+						firstLodFromMaterial = material->lod_category;
+					}
+                }
+                else if (firstLodFromMaterial != LOD_CATEGORY_UNUSED) {
+                    model->material_lod_category = firstLodFromMaterial;
+                }
+				else Error("MStore::addObject: LOD category not set in material or by caller: " + to_string(meshInfo->material.asSize()));
 			}
 		}
         // only set the first model index to the scene object, subsequent models will be linked via meshInfo->next
