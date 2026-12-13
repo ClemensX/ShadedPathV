@@ -316,21 +316,11 @@ void MStore::collectLodInfos(MeshFile* mfile)
 	}
 
     // validate lod info:
-	debugListMeshes();
-	debugListLodsOfFile(mfile);
+	//debugListMeshes();
+	//debugListLodsOfFile(mfile);
 	validateLods(mfile);
 
-	//// list lod infos:
-	//for (auto& entry : mfile->allMeshes) {
-	//	MeshInfoMetadata* metadata = getMeshMetadata(entry.meshIndex);
-	//	GPUMeshInfo* meshInfo = getGPUMeshInfo(entry.meshIndex);
-	//  auto& gatherEntry = lodGather[entry.fileIndex];
-	//	Log("Mesh " << metadata->name << " meshIndex " << meshInfo->index.asSize() << " material " << meshInfo->material.asSize() << " is LOD / prim:  " << gatherEntry.lodLevel << " / " << gatherEntry.primIndex << endl);
-	//}
-
-	// list lod infos:
-	debugListLodsOfFile(mfile);
-    // assign lod info to materials:
+	// assign lod info to materials:
     // we can be sure, that every lod 0..9 points to the same material, so we can just assign the first lod mesh to the material:
 	for (int basevec = 0; basevec < mfile->lodInfos.size(); basevec++) {
 		for (int prim = 0; prim < mfile->lodInfos[basevec].size(); prim++) {
@@ -783,7 +773,7 @@ SceneObject* MStore::addObject(MeshInfoIndex mesh_index, glm::vec3 pos, MeshFlag
 		} else {
 			engine->globalRendering.gpuMemory.appendElement(BufferType::Models, *model);
 		}
-		Log("add model index " << modelIndex.raw() << " and mesh index " << meshInfo->index.raw() << " to scene object " << obj->index.raw() << endl);
+		//Log("add model index " << modelIndex.raw() << " and mesh index " << meshInfo->index.raw() << " to scene object " << obj->index.raw() << endl);
         mesh_index = meshInfo->next; // prepare for next iteration
         if (oldModel != nullptr) {
             oldModel->next = modelIndex; // link previous model to this one

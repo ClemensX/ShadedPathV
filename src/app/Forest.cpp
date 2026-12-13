@@ -44,6 +44,14 @@ void Forest::run(ContinuationInfo* cont)
     Log("Forest ended" << endl);
 }
 
+void Forest::setLODCategoryOfFirstMesh(MeshFile* meshFile, int category)
+{
+    MeshInfoIndex meshIndex = meshFile->mainMeshes[0].meshIndex;
+    GPUMeshInfo* gpuMeshInfo = engine->mstore.getGPUMeshInfo(meshIndex);
+    GPUMaterial* gpuMaterial = engine->mstore.getGPUMaterial(gpuMeshInfo->material);
+    gpuMaterial->lod_category = category;
+}
+
 void Forest::init() {
     engine->sound.init(false);
     engine->textureStore.generateBRDFLUT();
@@ -60,15 +68,12 @@ void Forest::init() {
     MStore& mstore = engine->mstore;
 
     MeshFile* loaded = mstore.loadMesh("forestv2_cmp.glb", "LogoBox", meshFlags);
-    //engine->meshStore.loadMesh("forestv2HD_cmp.glb", "LogoBox", meshFlags);
-    //engine->meshStore.loadMesh("terrain_forest_small_cmp.glb", "LogoBox", meshFlags);
-    //engine->meshStore.loadMesh("ObjectTest_cmp.glb", "LogoBox", meshFlags);
-    //engine->meshStore.loadMesh("terrain_forest_cmp.glb", "LogoBox", meshFlags);// alterObjectCoords = true;
+    //MeshFile* loaded = mstore.loadMesh("forestv2HD_cmp.glb", "LogoBox", meshFlags);
 
     assert(loaded->allMeshes.size() == 1);
     MeshInfoIndex infoIndex = loaded->allMeshes[0].meshIndex;
     terrainMeta = mstore.getMeshMetadata(infoIndex);
-    SceneObject* terrainObject = engine->mstore.addObject(infoIndex, glm::vec3(0.0f), meshFlags);
+    SceneObject* terrainObject = engine->mstore.addObject(infoIndex, glm::vec3(0.0f, 13.3f, 0.0f), meshFlags);
     mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
     mstore.prepareGPUModels(terrainObject, baseTransform);
 
@@ -77,58 +82,48 @@ void Forest::init() {
     //object = engine->objectStore.addObject("group", "LogoBox", vec3(0.0f, 14.38f * 2.5f, 0.0f));
     //object = engine->objectStore.addObject("group", "LogoBox", vec3(0.0f, 13.3f, 0.0f));
 
-    if (false) {
-        engine->meshStore.loadMesh("Grass_C_lod_cmp.glb", "Grass_C", meshFlags);
-        engine->meshStore.getMesh("Grass_C")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+    MeshFile* meshFile = nullptr;
+    if (true) {
+        meshFile = mstore.loadMesh("Grass_C_lod_cmp.glb", "Grass_C", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("Grass_B_lod_cmp.glb", "Grass_B", meshFlags);
-        engine->meshStore.getMesh("Grass_B")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+        meshFile = mstore.loadMesh("Grass_B_lod_cmp.glb", "Grass_B", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("DropSeed_C_lod_cmp.glb", "DropSeed_C", meshFlags);
-        engine->meshStore.getMesh("DropSeed_C")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+        meshFile = mstore.loadMesh("DropSeed_C_lod_cmp.glb", "DropSeed_C", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("DropSeed_B_lod_cmp.glb", "DropSeed_B", meshFlags);
-        engine->meshStore.getMesh("DropSeed_B")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+        meshFile = mstore.loadMesh("DropSeed_B_lod_cmp.glb", "DropSeed_B", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("Bush_A_lod_cmp.glb", "Bush_A", meshFlags);
-        engine->meshStore.getMesh("Bush_A")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+        meshFile = mstore.loadMesh("Bush_A_lod_cmp.glb", "Bush_A", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("Bush_B_lod_cmp.glb", "Bush_A_1", meshFlags);
-        engine->meshStore.getMesh("Bush_A_1")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+        meshFile = mstore.loadMesh("Bush_B_lod_cmp.glb", "Bush_A_1", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("Acacia_B_lod_cmp.glb", "Acacia_B", meshFlags);
-        engine->meshStore.getMesh("Acacia_B")->material.lod_category = LOD_CATEGORY_GENERAL;
+        meshFile = mstore.loadMesh("Acacia_B_lod_cmp.glb", "Acacia_B", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_GENERAL);
 
-        engine->meshStore.loadMesh("Acacia_A_lod_cmp.glb", "Acacia_A", meshFlags);
-        engine->meshStore.getMesh("Acacia_A")->material.lod_category = LOD_CATEGORY_GENERAL;
+        meshFile = mstore.loadMesh("Acacia_A_lod_cmp.glb", "Acacia_A", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_GENERAL);
 
-        engine->meshStore.loadMesh("Rock_B_lod_cmp.glb", "Rock_A", meshFlags);
-        engine->meshStore.getMesh("Rock_A")->material.lod_category = LOD_CATEGORY_SIMPLE_STONE;
+        meshFile = mstore.loadMesh("Rock_B_lod_cmp.glb", "Rock_A", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SIMPLE_STONE);
 
-        engine->meshStore.loadMesh("Rock_C_lod_cmp.glb", "Rock_C", meshFlags);
-        engine->meshStore.getMesh("Rock_C")->material.lod_category = LOD_CATEGORY_SIMPLE_STONE;
+        meshFile = mstore.loadMesh("Rock_C_lod_cmp.glb", "Rock_C", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SIMPLE_STONE);
 
-        engine->meshStore.loadMesh("smallrock_B_lod_cmp.glb", "SmallRock_B", meshFlags);
-        engine->meshStore.getMesh("SmallRock_B")->material.lod_category = LOD_CATEGORY_GENERAL;
+        meshFile = mstore.loadMesh("smallrock_B_lod_cmp.glb", "SmallRock_B", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_GENERAL);
 
-        engine->meshStore.loadMesh("smallrock_C_lod_cmp.glb", "SmallRock_C", meshFlags);
-        engine->meshStore.getMesh("SmallRock_C")->material.lod_category = LOD_CATEGORY_GENERAL;
-    } else if (false) {
-        engine->meshStore.loadMesh("Acacia_A_lod_cmp.glb", "Acacia_A", meshFlags);
-        engine->meshStore.getMesh("Acacia_A")->material.lod_category = LOD_CATEGORY_GENERAL;
-
-        engine->meshStore.loadMesh("Rock_B_lod_cmp.glb", "Rock_A", meshFlags);
-        engine->meshStore.getMesh("Rock_A")->material.lod_category = LOD_CATEGORY_SIMPLE_STONE;
-        //engine->meshStore.loadMesh("smallrock_B_lod_cmp.glb", "SmallRock_B", meshFlags);
-        //engine->meshStore.getMesh("SmallRock_B")->material.lod_category = LOD_CATEGORY_GENERAL;
+        meshFile = mstore.loadMesh("smallrock_C_lod_cmp.glb", "SmallRock_C", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_GENERAL);
     } else {
-        // new 
-        mstore.loadMesh("Acacia_A_lod.glb", "Acacia_A", meshFlags);
-        MeshFile* meshFile = mstore.getMeshFileByID("Acacia_A");
-        MeshInfoIndex meshIndex = meshFile->mainMeshes[0].meshIndex;
-        GPUMeshInfo* gpuMeshInfo = mstore.getGPUMeshInfo(meshIndex);
-        GPUMaterial* gpuMaterial = mstore.getGPUMaterial(gpuMeshInfo->material);
-        gpuMaterial->lod_category = LOD_CATEGORY_GENERAL;
+        meshFile = mstore.loadMesh("Acacia_A_lod_cmp.glb", "Acacia_A", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_GENERAL);
+        meshFile = mstore.loadMesh("Rock_B_lod_cmp.glb", "Rock_A", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SIMPLE_STONE);
     }
 
 
@@ -230,7 +225,7 @@ void Forest::init() {
         }
     }
 
-    Log("INFO: Total objects created: " << engine->objectStore.getSortedList().size() << std::endl);
+    Log("INFO: Total objects created: " << mstore.getMovingSceneObjectCount() + mstore.getSceneObjectCount() << std::endl);
 
     //object->enableDebugGraphics = false;
     if (alterObjectCoords) {
@@ -265,7 +260,8 @@ void Forest::init() {
     GPUFrameParam frameParam;
     engine->shaders.pbrShader.fillStandardFrameParams(frameParam);
     engine->shaders.pbrShader.changeLightSource(frameParam, ls.color, ls.position);
-    frameParam.intensity = 10.0f; // adjust sun light intensity
+    frameParam.intensity = 0.7f; // adjust sun light intensity
+    frameParam.scaleIBLAmbient = 1.0f; // adjust ambient light intensity
     engine->shaders.pbrShader.setFrameParam(frameParam, 0);
     //engine->mstore.debugStationaryModels();
 
@@ -316,7 +312,7 @@ void Forest::prepareFrame(FrameResources* fr)
         //object->enabled = false;
     }
     engine->shaders.lineShader.clearLocalLines(tr);
-    engine->mstore.debugGraphics(tr, true, false, false, false);
+    //engine->mstore.debugGraphics(tr, true, false, false, false);
     // cube
     CubeShader::UniformBufferObject cubo{};
     CubeShader::UniformBufferObject cubo2{};
@@ -454,8 +450,8 @@ void Forest::gatherUIDetails()
     details.clear();
     totalObjects = 0;
     for (const auto& biomeObject : engine->objectStore.getWorldCreator()->biomeObjects) {
-        MeshInfo* mesh = engine->meshStore.getMesh(biomeObject.Name);
-        if (mesh == nullptr) {
+        int index = engine->mstore.findMeshFileIndexByID(biomeObject.Name);
+        if (index < 0) {
             continue;
         }
         const auto& merged = biomeObject.MergedParsedTile;

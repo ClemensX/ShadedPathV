@@ -42,4 +42,5 @@ private:
         int count = 0;
     };
     std::vector<Details> details;
+    void setLODCategoryOfFirstMesh(MeshFile* meshFile, int category);
 };

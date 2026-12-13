@@ -537,8 +537,8 @@ void PBRSubShader::createGlobalCommandBufferAndRenderPass(FrameResources& tr, bo
 	vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSet, 0, nullptr);
 
 	// add draw commands for all valid objects:
+	Log("PBRSubShader fixed models: " << engine->mstore.getSceneObjectCount() << std::endl);
 	for (int32_t objNum = 0; objNum < engine->mstore.getSceneObjectCount(); objNum++) {
-        Log("PBRSubShader moving models: " << engine->mstore.getSceneObjectCount() << std::endl);
 		SceneObject* obj = engine->mstore.getSceneObject(objNum);
 		recordDrawCommand(commandBuffer, tr, obj, false, update);
 	}

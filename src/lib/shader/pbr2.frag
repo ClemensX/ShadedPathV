@@ -463,7 +463,7 @@ GPUMaterial material = gpuMaterials.material[mesh.material];
 	float G = geometricOcclusion(pbrInputs);
 	float D = microfacetDistribution(pbrInputs);
 
-	vec3 u_LightColor = vec3(1.0) * uboParams.intensity;
+	vec3 u_LightColor = uboParams.lightColor.rgb * uboParams.intensity;
 	//debugPrintfEXT("frag uboParams.intensity %f:\n", uboParams.intensity);
 
 	// Calculation of analytical lighting contribution
