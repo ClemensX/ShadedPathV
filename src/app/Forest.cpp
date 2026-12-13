@@ -67,8 +67,8 @@ void Forest::init() {
     //meshFlags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
     MStore& mstore = engine->mstore;
 
-    MeshFile* loaded = mstore.loadMesh("forestv2_cmp.glb", "LogoBox", meshFlags);
-    //MeshFile* loaded = mstore.loadMesh("forestv2HD_cmp.glb", "LogoBox", meshFlags);
+    //MeshFile* loaded = mstore.loadMesh("forestv2_cmp.glb", "LogoBox", meshFlags);
+    MeshFile* loaded = mstore.loadMesh("forestv2HD_cmp.glb", "LogoBox", meshFlags);
 
     assert(loaded->allMeshes.size() == 1);
     MeshInfoIndex infoIndex = loaded->allMeshes[0].meshIndex;

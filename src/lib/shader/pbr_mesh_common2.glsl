@@ -363,6 +363,8 @@ void unpackBoundingBox48_from_uvec4(uvec4 packed4, vec3 sceneMin, vec3 sceneMax,
 }
 // info and debug methods
 
+#ifdef DEBUG_PRINTF
+
 void printGPUBufferAddresses() {
     debugPrintfEXT("PBR TASK SHADER PUUUUSH Buffer addresses:\n");
     debugPrintfEXT("  collectionIndicesAddress %llx\n", ubo.gpuMem.collectionIndicesAddress);
@@ -455,3 +457,5 @@ void verifyTextures(GPUMaterial m) {
 void verifyCamPos() {
     debugPrintfEXT("Camera position: %f %f %f\n", ubo.camPos.x, ubo.camPos.y, ubo.camPos.z);
 }
+
+#endif

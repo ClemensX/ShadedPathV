@@ -1,5 +1,6 @@
 #version 450
-#extension GL_EXT_debug_printf : enable
+#extension GL_EXT_debug_printf : disable
+//#define DEBUG_PRINTF
 #extension GL_EXT_mesh_shader : enable
 #extension GL_ARB_gpu_shader_int64 : require
 #extension GL_EXT_buffer_reference : require
@@ -274,7 +275,7 @@ void test() {
 	//debugPrintfEXT("frag inWorldPos: %f %f %f\n", inWorldPos.x, inWorldPos.y, inWorldPos.z);
 	//debugPrintfEXT("frag ubo.camPos: ");
 	vec3 v = ubo.camPos;
-	debugPrintfEXT("frag ubo.camPos: %f %f %f\n", v.x, v.y, v.z);
+	//debugPrintfEXT("frag ubo.camPos: %f %f %f\n", v.x, v.y, v.z);
 	v = ubo.model[3].xyz;
 	//debugPrintfEXT("frag ubo.model4: %f %f %f\n", v.x, v.y, v.z);
 	v = ubo.view[2].xyz;
