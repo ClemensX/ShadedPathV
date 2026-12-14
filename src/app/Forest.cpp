@@ -58,7 +58,7 @@ void Forest::init() {
     engine->ui.setRenderFlags(UIRender_FPS | UIRender_CameraPosDir);
     engine->ui.setCameraForTracking(camera);
 
-    engine->objectStore.loadWorldCreatorInstances("forestv5_InstanceInfo.json");
+    worldCreator.loadWorldCreatorInstances(engine, "forestv5_InstanceInfo.json");
     //engine->objectStore.loadWorldCreatorInstances("ObjectTest_InstanceInfo.json");
     //engine->objectStore.loadWorldCreatorInstances("forest_InstanceInfo.json");
     MeshFlagsCollection meshFlags;
@@ -67,8 +67,8 @@ void Forest::init() {
     //meshFlags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
     MStore& mstore = engine->mstore;
 
-    //MeshFile* loaded = mstore.loadMesh("forestv2_cmp.glb", "LogoBox", meshFlags);
-    MeshFile* loaded = mstore.loadMesh("forestv2HD_cmp.glb", "LogoBox", meshFlags);
+    MeshFile* loaded = mstore.loadMesh("forestv2_cmp.glb", "LogoBox", meshFlags);
+    //MeshFile* loaded = mstore.loadMesh("forestv2HD_cmp.glb", "LogoBox", meshFlags);
 
     assert(loaded->allMeshes.size() == 1);
     MeshInfoIndex infoIndex = loaded->allMeshes[0].meshIndex;
@@ -78,9 +78,6 @@ void Forest::init() {
     mstore.prepareGPUModels(terrainObject, baseTransform);
 
     meshFlags.setFlag(MeshFlags::MESH_TYPE_LOD);
-    engine->objectStore.createGroup("group");
-    //object = engine->objectStore.addObject("group", "LogoBox", vec3(0.0f, 14.38f * 2.5f, 0.0f));
-    //object = engine->objectStore.addObject("group", "LogoBox", vec3(0.0f, 13.3f, 0.0f));
 
     MeshFile* meshFile = nullptr;
     if (true) {
@@ -127,27 +124,23 @@ void Forest::init() {
     }
 
 
-    //engine->meshStore.loadMesh("box1_cmp.glb", "Flora_1", meshFlags);
-    engine->objectStore.createGroup("flora");
-    auto wc = engine->objectStore.getWorldCreator();
     //string* limitBiomeName = new string("Acacia_A");
     string* limitBiomeName = nullptr;
     //limitBiomeName = new string("DropSeed_B");
-    for (const auto& biomeObject : wc->biomeObjects) {
+    for (const auto& biomeObject : worldCreator.biomeObjects) {
         if (limitBiomeName != nullptr && biomeObject.Name != *limitBiomeName) {
             continue;
         }
         MeshFile* meshFile = nullptr;
 
         // check if we have loaded this asset, skip otherwise:
-        //MeshInfo* mesh = engine->meshStore.getMesh(biomeObject.Name);
         int index = mstore.findMeshFileIndexByID(biomeObject.Name);
         if (index >= 0) {
             meshFile = mstore.getMeshFileByID(biomeObject.Name);
         }
 
         if (meshFile == nullptr) {
-            Log("WARNING: Skipping biome object " << wc->getPathInstanceName(biomeObject) << " as mesh not loaded" << endl);
+            Log("WARNING: Skipping biome object " << worldCreator.getPathInstanceName(biomeObject) << " as mesh not loaded" << endl);
             continue;
         }
         const auto& merged = biomeObject.MergedParsedTile;
@@ -162,14 +155,6 @@ void Forest::init() {
                 }
 
                 // position
-                ////vec3 pos = vec3(256.0f - instance.t.x, 2.5f * instance.t.y, instance.t.z - 256.0f);
-                //vec3 pos = vec3(-1.0f * (instance.t.z - 256.0f), 2.5f * instance.t.y, -1.0f * (256.0f - instance.t.x));
-                //pos.x = pos.x * -1.0f + 256;
-                //// stretch terrain in y direction
-                //float ystretch = (pos.y / 2.5f) - 14.3864f;
-                //ystretch *= 10.0f;
-                //pos.y = 2.5 * (ystretch + 14.3864f);
-
                 vec3 pos = vec3(instance.t.x, instance.t.y, -instance.t.z);
                 //Log("Instance position: " << pos.x << " " << pos.y << " " << pos.z << std::endl);
 
@@ -181,24 +166,12 @@ void Forest::init() {
                 vec3 rotation = glm::eulerAngles(quatRotation);
                 rotation.y -= PI_half; // rotate 180 degrees around y-axis to match GLB orientation
 
-                float angle;
-                //MathHelper::getAxisAngleFromQuaternion(quatRotation, rotation, angle);
-
                 MeshInfoIndex meshIndex = meshFile->mainMeshes[0].meshIndex;
                 GPUMeshInfo* gpuMeshInfo = mstore.getGPUMeshInfo(meshIndex);
                 GPUMaterial* gpuMaterial = mstore.getGPUMaterial(gpuMeshInfo->material);
                 SceneObject* object = mstore.addObject(meshIndex, pos, meshFlags);
                 mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
                 object->rot = rotation;
-
-                ////auto obj = engine->objectStore.addObject("flora", biomeObject.Name, pos);
-                ////obj->rot() = rotation;
-                ////obj->useGpuLod = true;
-
-                //float scale = instance.s.x; // uniform scale
-                //obj->scale() = vec3((100000.0f * scale) - 0.5f);
-                //obj->scale() = vec3(10.0f * biomeObject.Info.ModelScale * scale);
-                //obj->enableDebugGraphics = true;
 
                 // WC instance scale (uniform)
                 const float instanceScale = instance.s.x;
@@ -219,7 +192,6 @@ void Forest::init() {
                 //obj->scale() = glm::vec3(finalScale * 1024.0f);
                 object->scale = glm::vec3(finalScale * 1024.0f);
 
-
                 engine->mstore.prepareGPUModels(object, baseTransform);
             }
         }
@@ -227,11 +199,6 @@ void Forest::init() {
 
     Log("INFO: Total objects created: " << mstore.getMovingSceneObjectCount() + mstore.getSceneObjectCount() << std::endl);
 
-    //object->enableDebugGraphics = false;
-    if (alterObjectCoords) {
-        // turn upside down
-        //object->rot() = vec3(PI_half, 0.0, 0.0f);
-    }
     BoundingBox box;
     mstore.getBoundingBoxWorld(terrainObject, box);
     Log(" object max values: " << box.max.x << " " << box.max.y << " " << box.max.z << std::endl);
@@ -338,37 +305,6 @@ void Forest::prepareFrame(FrameResources* fr)
 
     engine->shaders.pbrShader.uploadToGPU(tr, pubo, pubo2);
 
-    // we only need to update dynamic model UBOs for first few frames, afterwards they remain static
-    if (false && tr.frameNum < 4) {
-        for (auto& wo : engine->objectStore.getSortedList()) {
-            //Log(" adapt object " << obj.get()->objectNum << endl);
-            //WorldObject *wo = obj.get();
-            PBRShader::DynamicModelUBO* buf = engine->objectStore.startWorking(tr, wo);
-            //PBRShader::DynamicModelUBO* buf = engine->shaders.pbrShader.getAccessToModel(tr, wo->objectNum);
-            // standard model matrix
-            mat4 modeltransform;
-            wo->calculateStandardModelTransform(modeltransform);
-            buf->model = modeltransform;
-            buf->params[0].intensity = 2.0f; // adjust sun light intensity
-            //if (wo->objectNum == 1) {
-            //    Log(" object 1 pos: " << wo->pos().x << " " << wo->pos().y << " " << wo->pos().z << endl);
-            //    Log("   bb in buf: " << buf->boundingBox.min.x << " " << buf->boundingBox.min.y << " " << buf->boundingBox.min.z << " - "
-            //        << buf->boundingBox.max.x << " " << buf->boundingBox.max.y << " " << buf->boundingBox.max.z << endl);
-            //}
-            //buf->boundingBox = wo->perFrameBB;
-
-            //if (!object->enabled)   buf->disableRendering();
-            if (wo->enableDebugGraphics) engine->meshStore.debugGraphics(wo, tr, modeltransform, true, false, false, false);
-            engine->objectStore.stopWorking(tr, wo);
-            // debug info for one obect:
-            UINT debugObject = 42;
-            if (wo->objectNum == debugObject) {
-                wo->prettyPrint();
-            }
-        }
-        engine->shaders.pbrShader.copyStagingDynamicUBO(tr);
-    }
-
     // lines
     engine->shaders.lineShader.prepareAddLines(tr);
     LineShader::UniformBufferObject lubo{};
@@ -449,7 +385,7 @@ void Forest::gatherUIDetails()
 {
     details.clear();
     totalObjects = 0;
-    for (const auto& biomeObject : engine->objectStore.getWorldCreator()->biomeObjects) {
+    for (const auto& biomeObject : worldCreator.biomeObjects) {
         int index = engine->mstore.findMeshFileIndexByID(biomeObject.Name);
         if (index < 0) {
             continue;

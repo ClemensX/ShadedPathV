@@ -625,11 +625,6 @@ public:
 		sortedList.clear();
 		numObjects = 0;
 	}
-	// load object instances from World Creator export files.
-    // both json file and csv files must be present in the same folder.
-    // be sure to not use any file name twice in that folder! Each scene should have a unique name.
-    void loadWorldCreatorInstances(std::string filename);
-	const WorldCreator* getWorldCreator() const { return &worldCreator; }
 
     // temp hack to silently handle objects with multiple primitives
 	PBRShader::DynamicModelUBO* startWorking(FrameResources& tr, WorldObject* wo);
@@ -670,5 +665,4 @@ private:
 	MeshStore *meshStore;
 	std::vector<WorldObject*> sortedList;
     UINT numObjects = 0; // count all objects
-    WorldCreator worldCreator; // used to handle object instances as exported from World Creator
 };

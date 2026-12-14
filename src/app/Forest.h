@@ -43,4 +43,5 @@ private:
     };
     std::vector<Details> details;
     void setLODCategoryOfFirstMesh(MeshFile* meshFile, int category);
+    WorldCreator worldCreator;
 };

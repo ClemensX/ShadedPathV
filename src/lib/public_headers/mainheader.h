@@ -317,9 +317,6 @@ double static const PI_quarter = PI / 4.0;
 // Engine headers — ORDER MATTERS. See deps:
 // common_cpp_shader.h -> meshsupport.h -> pbrShader.h -> Object.h -> meshInfoMetadata.h -> mstore.h
 
-#include "WorldCreatorInstanceLoader.h"
-#include "WorldCreator.h"
-
 #include "shader/common_cpp_shader.h"
 #include "Threads_independent.h"
 #include "EngineParticipant.h"
@@ -359,3 +356,7 @@ double static const PI_quarter = PI / 4.0;
 #include "Path.h"
 #include "World.h"
 #include "Game.h"
+
+#include "WorldCreatorInstanceLoader.h"
+#include "WorldCreator.h"
+
