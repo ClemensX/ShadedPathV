@@ -59,8 +59,6 @@ void Forest::init() {
     engine->ui.setCameraForTracking(camera);
 
     worldCreator.loadWorldCreatorInstances(engine, "forestv5_InstanceInfo.json");
-    //engine->objectStore.loadWorldCreatorInstances("ObjectTest_InstanceInfo.json");
-    //engine->objectStore.loadWorldCreatorInstances("forest_InstanceInfo.json");
     MeshFlagsCollection meshFlags;
     //meshFlags.setFlag(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER);
     //meshFlags.setFlag(MeshFlags::MESHLET_DEBUG_COLORS);
@@ -80,7 +78,7 @@ void Forest::init() {
     meshFlags.setFlag(MeshFlags::MESH_TYPE_LOD);
 
     MeshFile* meshFile = nullptr;
-    if (true) {
+    if (false) {
         meshFile = mstore.loadMesh("Grass_C_lod_cmp.glb", "Grass_C", meshFlags);
         setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 

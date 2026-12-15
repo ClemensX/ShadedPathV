@@ -57,21 +57,26 @@ void gltfObjectsApp::init() {
     //engine->objectStore.loadObject("WaterBottle.glb", "WaterBottle", lines);
     //engine->objectStore.loadMeshWireframe("small_knife_dagger/scene.gltf", "Knife", lines);
 
+    MeshFlagsCollection flags;
+    flags.setFlag(MeshFlags::MESHLET_GENERATE);
+    flags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+
     // loading objects:
-    engine->meshStore.loadMesh("WaterBottle_cmp.glb", "WaterBottle");
-    engine->meshStore.loadMesh("grass.glb", "Grass");
-    engine->meshStore.loadMesh("small_knife_dagger2/scene.gltf", "Knife");
-    //engine->meshStore.loadMesh("terrain_orig/Terrain_Mesh_0_0.gltf", "Knife", MeshType::MESH_TYPE_NO_TEXTURES);
+    MeshFile* loaded = engine->mstore.loadMesh("WaterBottle_cmp.glb", "WaterBottle", flags);
+    MeshInfoIndex meshIndexWaterBottle = loaded->mainMeshes[0].meshIndex;
+    loaded = engine->mstore.loadMesh("grass.glb", "Grass", flags);
+    MeshInfoIndex meshIndexGrass = loaded->mainMeshes[7].meshIndex;
+    loaded = engine->mstore.loadMesh("small_knife_dagger2/scene.gltf", "Knife", flags);
+    MeshInfoIndex meshIndexKnife = loaded->mainMeshes[0].meshIndex;
 
     // add bottle and grass to the scene:
-    engine->objectStore.createGroup("ground_group");
-    grass = engine->objectStore.addObject("ground_group", "Grass.7", vec3(0.0f, 0.0f, 1000.0f));
-    engine->objectStore.createGroup("knife_group");
-    bottleX = engine->objectStore.addObject("knife_group", "Knife", vec3(0.3f, 0.0f, 0.0f));
-    //engine->objectStore.addObject("knife_group", "WaterBottle", vec3(0.3f, 0.0f, 0.0f));
-    //Log("Object loaded: " << o->id.c_str() << endl);
-
-    bottleX->mesh->logInfo();
+    mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+    grass = engine->mstore.addObject(meshIndexGrass, vec3(0.0f, 0.0f, 1000.0f), flags);
+    bottleX = engine->mstore.addObject(meshIndexKnife, vec3(0.3f, 0.0f, 0.0f), flags);
+    engine->mstore.updateMovingModelParams(grass);
+    engine->mstore.prepareGPUModels(grass, baseTransform);
+    engine->mstore.updateMovingModelParams(bottleX);
+    engine->mstore.prepareGPUModels(bottleX, baseTransform);
 
     // add all intializer objects to vector:
     for_each(begin(myLines), end(myLines), [&lines](LineDef l) {lines.push_back(l); });
@@ -97,14 +102,23 @@ void gltfObjectsApp::init() {
     engine->textureStore.loadTexture("prefilter.ktx2", engine->textureStore.PREFILTEREDENV_TEXTURE_ID);
 
 
-    //engine->shaders.lineShader.initialUpload();
-    engine->shaders.pbrShader.initialUpload();
+    PBRShader::LightSource ls;
+    ls.color = vec3(1.0f);
+    ls.position = vec3(75.0f, 0.5f, -20.0f);
+
+    GPUFrameParam frameParam;
+    engine->shaders.pbrShader.fillStandardFrameParams(frameParam);
+    engine->shaders.pbrShader.changeLightSource(frameParam, ls.color, ls.position);
+    frameParam.intensity = 1.0f; // adjust sun light intensity
+    engine->shaders.pbrShader.setFrameParam(frameParam, 0);
+    engine->mstore.debugStationaryModels();
+    engine->shaders.pbrShader.initialUpload(true);
     // load and play music
     engine->sound.openSoundFile("power.ogg", "BACKGROUND_MUSIC", true);
     //engine->sound.playSound("BACKGROUND_MUSIC", SoundCategory::MUSIC, 1.0f, 6000);
     // add sound to object
-    engine->sound.addWorldObject(bottleX);
-    engine->sound.changeSound(bottleX, "BACKGROUND_MUSIC");
+    //engine->sound.addWorldObject(bottleX);
+    //engine->sound.changeSound(bottleX, "BACKGROUND_MUSIC");
     prepareWindowOutput("glTF Objects App");
     engine->presentation.startUI();
 }
@@ -177,38 +191,37 @@ void gltfObjectsApp::prepareFrame(FrameResources* fr)
     engine->shaders.pbrShader.uploadToGPU(tr, pubo, pubo2);
     // change individual objects position:
     //auto grp = engine->objectStore.getGroup("knife_group");
-    for (auto& wo : engine->objectStore.getSortedList()) {
-        //Log(" adapt object " << obj.get()->objectNum << endl);
-        //WorldObject *wo = obj.get();
-        PBRShader::DynamicModelUBO* buf = engine->shaders.pbrShader.getAccessToModel(tr, wo->objectNum);
+    size_t objectCount = engine->mstore.getMovingSceneObjectCount();
+    for (int i = 0; i < objectCount; ++i) {
+        SceneObject* wo = engine->mstore.getMovingSceneObject(i);
         mat4 modeltransform;
-        bool moveObjects = false;
+        bool moveObjects = true;
         if (moveObjects) {
-            if (wo->objectNum == 0) {
-                modeltransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f + (plus / 10.0f), 0.0f, 0.0f));
+            if (i == 0) {
+                wo->pos = vec3(0.0f + (plus / 10.0f), 0.0f, 0.0f);
             } else {
-                modeltransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f + (plus / 100.0f), 0.0f, 0.0f));
+                wo->pos = vec3(0.0f + (plus / 100.0f), 0.0f, 0.0f);w
             }
         } else {
-            if (wo->objectNum == 0) {
-                modeltransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.1f, 0.0f, 0.0f));
-                // test overwriting default textures used:
-                //buf->indexes.baseColor = 0; // set basecolor to brdflut texture
+            if (i == 0) {
+                wo->pos = vec3(0.1f, 0.0f, 0.0f);
             }
             else {
-                modeltransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.2f, 0.0f, 0.0f));
+                wo->pos = vec3(0.2f, 0.0f, 0.0f);
             }
         }
+        engine->mstore.updateMovingModelParams(wo);
         // test model transforms:
-        if (wo->mesh->id.starts_with("Grass")) {
+        if (i == 0 /*wo->mesh->id.starts_with("Grass")*/) {
             // scale to 1%:
             //modeltransform = scale(mat4(1.0f), vec3(0.01f, 0.01f, 0.01f));
             //modeltransform = glm::translate(glm::mat4(1.0f), glm::vec3(0.0f, 0.0f, 1000.0f));
-            // scale from gltf:
-            modeltransform = wo->mesh->baseTransform;
+            // scale from gltf: TODO should be default to use transform from gltf - check!!
+            ////modeltransform = wo->mesh->baseTransform;
         }
-        buf->model = modeltransform;
+        ////buf->model = modeltransform;
     }
+    engine->globalRendering.gpuMemory.flushBuffer(BufferType::ModelsParam);
     postUpdatePerFrame(tr);
     engine->shaders.clearShader.addCommandBuffers(fr, &fr->drawResults[0]); // put clear shader first
 }

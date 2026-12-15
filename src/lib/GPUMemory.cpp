@@ -112,17 +112,17 @@ void GPUMemory::flushBuffer(BufferType type)
         VkDeviceSize bufferSize = state->config.elementSize * usedElementCount;
 
         rendering->copyBuffer(state->stagingBuffer, state->chunk->buffer, bufferSize, state->relDeviceAddress);
-        Log("INFO: Flushed buffer " << getBufferTypeName(type) << " from staging to device buffer, size: " << bufferSize << endl);
+        //Log("INFO: Flushed buffer " << getBufferTypeName(type) << " from staging to device buffer, size: " << bufferSize << endl);
         // emit warning if flushing the same buffer multiple times:
-        if (state->wasAlreadyFlushed) {
-            Log("WARNING: Flushed buffer " << getBufferTypeName(type) << " from staging to device buffer multiple times" << endl);
-        }
-        state->wasAlreadyFlushed = true;
+        //if (state->wasAlreadyFlushed) {
+        //    Log("WARNING: Flushed buffer " << getBufferTypeName(type) << " from staging to device buffer multiple times" << endl);
+        //}
+        //state->wasAlreadyFlushed = true;
         // emit warning if called during rendering phase
-        if (engine->isRenderingPhase()) {
+        if (engine->isRenderingPhase() && type != BufferType::ModelsParam) {
             Log("WARNING: Flushed buffer " << getBufferTypeName(type) << " from staging to device buffer during rendering phase" << endl);
         }
-        if (type == BufferType::ModelsParam) {
+        if (type == BufferType::ModelsParam && false) {
             Log("INFO: Flushed ModelsParam buffer, current element count: " << state->currentElementCount << endl);
             for (uint32_t i = 0; i < state->currentElementCount; ++i) {
                 const GPUModelParam* param = getElementAddress<GPUModelParam>(BufferType::ModelsParam, i);

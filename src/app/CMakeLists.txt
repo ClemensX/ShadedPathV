@@ -62,7 +62,7 @@ endforeach()
 add_executable(app
   AppSupport.cpp
   DeviceCoordApp.cpp
-  GeneratedTexturesApp.cpp
+  
   gltfTerrainApp.cpp
   gltfObjectsApp.cpp
   BillboardDemo.cpp
@@ -75,7 +75,7 @@ add_executable(app
   Loader.cpp
   SimpleMultiApp.cpp
   SimpleMultiWin.cpp
-  MeshManager.cpp
+  
   Rocks.cpp
   Forest.cpp
   glbLodMerger.cpp

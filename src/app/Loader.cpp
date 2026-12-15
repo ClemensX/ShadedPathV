@@ -106,36 +106,6 @@ void Loader::init() {
     //engine->meshStore.loadMeshCylinder("LogoBox", meshFlags, engine->textureStore.BRDFLUT_TEXTURE_ID, true); alterObjectCoords = false;
     //engine->meshStore.loadMeshGrid("LogoBox", meshFlags, engine->textureStore.BRDFLUT_TEXTURE_ID); alterObjectCoords = false;
 
-    if (false) {
-        engine->objectStore.createGroup("group");
-        //object = engine->objectStore.addObject("group", "LogoBox", vec3(-0.5f, -1.0f, -1.0f));
-        object = engine->objectStore.addObject("group", "LogoBox", vec3(-0.2f, 0.2f, 0.2f));
-        //object = engine->objectStore.addObject("group", "LogoBox.2", vec3(-0.2f, 0.2f, 0.2f)); // cc_facial body legs
-
-        //engine->meshStore.loadMesh("DamagedHelmet_cmp.glb", "newid");
-        //engine->objectStore.addObject("group", "newid", vec3(+0.5f, 0.2f, 0.2f));
-
-        object->enableDebugGraphics = false;
-        if (alterObjectCoords) {
-            // turn upside down
-            object->rot() = vec3(PI_half, 0.0, 0.0f);
-        }
-        BoundingBox box;
-        object->getBoundingBoxWorld(box, mat4(1.0f));
-        Log(" object max values: " << box.max.x << " " << box.max.y << " " << box.max.z << std::endl);
-        if (true) {
-            // scale to have 1m cube diameter for LOD 0 object:
-            //float diameter = length(box.max - box.min);
-            //float scale = 1.732f / diameter;
-            float scale = 1.0f;
-            object->scale() = vec3(scale);
-            object->enabled = true;
-            object->useGpuLod = useGpuLod;
-            object->enableDebugGraphics = false;
-        }
-    }
-
-    // use new mstore:
     MeshFlagsCollection flags;
     flags.setFlag(MeshFlags::MESHLET_GENERATE);
     flags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
@@ -148,7 +118,7 @@ void Loader::init() {
     flags.setFlag(MeshFlags::MESH_TYPE_LOD);
     //engine->mstore.loadMesh("test_multi_prim_lod.gltf", "Mesh", flags);
     //engine->mstore.loadMesh("tree_lod_primitives.gltf", "Mesh", flags);
-    engine->mstore.loadMesh("Acacia_A_lod.glb", "Mesh", flags);
+    engine->mstore.loadMesh("Acacia_A_lod_cmp.glb", "Mesh", flags);
     int meshNum = 0;
     MeshFile* loaded = mstore.getMeshFileByID("Mesh"); // ensure we can retrieve the mesh file by ID
     //MeshInfoIndex meshIndex = loaded->byName("Sphere").meshIndex;
@@ -159,21 +129,11 @@ void Loader::init() {
     Log("Mesh metadata: vertices " << meshMetadata->vertices.size() << " indices: " << meshMetadata->indices.size() << std::endl);
     Log("Mesh meshlets: " << meshMetadata->meshletsForMesh.meshlets.size() << std::endl);
 
-    // test GPUMeshInfo fields: (inaccessible, debug test in mstore...)
-    //meshInfo->meshletOffset = 42;
-
     // add mesh vertices to line shader for debug display:
     vector<LineDef> lines;
     //Util::drawMeshAsLines(lines, meshMetadata->vertices, meshMetadata->indices, Colors::Yellow);
 
-    // setting the material lod_category is not enough without updating the GPU material buffer
-    //GPUMaterial* mat = engine->mstore.getGPUMaterial(meshInfo->material);
-    //mat->lod_category = LOD_CATEGORY_SMALL_GRASS;
-
     SceneObject* object = engine->mstore.addObject(meshInfo->index, vec3(0.0f, 0.0f, 0.0f), flags, LOD_CATEGORY_GENERAL);
-    //SceneObject* object2 = engine->mstore.addObject(meshInfo->index, vec3(20.1f, 0.2f, 0.3f));
-    // disable first object:
-    //object->flags.setFlag(MeshFlags::RENDER_DISABLE);
 
     if (alterObjectCoords) {
         // turn upside down
@@ -181,21 +141,13 @@ void Loader::init() {
     }
     object->scale = vec3(1.0f);
     //object->pos = vec3(object->pos.x-3, object->pos.y, object->pos.z);
-    //object2->flags.setFlag(MeshFlags::MESHLET_DEBUG_COLORS);
     mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
-    GPUModel* gpuModel = engine->mstore.getGPUModel(object);
-    //GPUModel* gpuModel2 = engine->mstore.getGPUModel(object2->index);
-    //gpuModel2->material_lod_category = 42;
 
     mstore.updateMovingModelParams(object);
     engine->mstore.prepareGPUModels(object, baseTransform);
-    //object2->prepareGPUModel(gpuModel2, baseTransform);
 
     // debug info material:
     Util::debugMaterial(&engine->mstore, meshInfo->material);
-
-    GPUMeshInfo* gpuMeshInfo = engine->mstore.getGPUMeshInfo(gpuModel->meshNumber);
-
 
     // 2 square km world size
     world.setWorldSize(2048.0f, 382.0f, 2048.0f);
@@ -209,27 +161,9 @@ void Loader::init() {
     else {
         engine->textureStore.loadTexture("sky.ktx2", "skyboxTexture");
     }
-    //engine->textureStore.loadTexture("papermill.ktx2", "skyboxTexture");
-    //engine->textureStore.loadTexture("arches_pinetree_high.ktx2", "skyboxTexture");
-    // generating cubemaps makes shader debugPrintf failing, so we load pre-generated cubemaps
-    //engine->textureStore.generateCubemaps("skyboxTexture");
-    engine->textureStore.loadTexture("irradiance.ktx2", engine->textureStore.IRRADIANCE_TEXTURE_ID);
-    engine->textureStore.loadTexture("prefilter.ktx2", engine->textureStore.PREFILTEREDENV_TEXTURE_ID);
-
-    if (secondTestObject) {
-        engine->meshStore.loadMesh("loadingbox_cmp.glb", "LogoBox2");
-        WorldObject* o2 = engine->objectStore.addObject("group", "LogoBox2", vec3(-10.2f, 0.2f, 0.2f));
-        o2->enabled = true;
-        o2->useGpuLod = false;
-        o2->enableDebugGraphics = true;
-
-        engine->meshStore.loadMesh("Acacia_B_lod_cmp.glb", "Tree3");
-        o2 = engine->objectStore.addObject("group", "Tree3", vec3(-12.2f, 0.2f, -4.2f));
-        //o2 = engine->objectStore.addObject("group", "LogoBox", vec3(-32.2f, 0.5f, -40.2f));
-        o2->enabled = true;
-        o2->useGpuLod = true;
-        o2->enableDebugGraphics = false;
-    }
+    engine->textureStore.generateCubemaps("skyboxTexture");
+    //engine->textureStore.loadTexture("irradiance.ktx2", engine->textureStore.IRRADIANCE_TEXTURE_ID);
+    //engine->textureStore.loadTexture("prefilter.ktx2", engine->textureStore.PREFILTEREDENV_TEXTURE_ID);
 
     engine->shaders.cubeShader.setSkybox("skyboxTexture");
     engine->shaders.cubeShader.setFarPlane(2000.0f);
@@ -238,18 +172,13 @@ void Loader::init() {
     ls.color = vec3(1.0f);
     ls.position = vec3(75.0f, 0.5f, -20.0f);
 
-    // new
     GPUFrameParam frameParam;
     engine->shaders.pbrShader.fillStandardFrameParams(frameParam);
     engine->shaders.pbrShader.changeLightSource(frameParam, ls.color, ls.position);
     frameParam.intensity = 1.0f; // adjust sun light intensity
     engine->shaders.pbrShader.setFrameParam(frameParam, 0);
     engine->mstore.debugStationaryModels();
-
-    // old
-    engine->shaders.pbrShader.changeLightSource(ls.color, ls.position);
     engine->shaders.pbrShader.initialUpload(true);
-    engine->util.logGPUStructuresMarkdown("gpu_structures_report.md");
 
     // window creation
     prepareWindowOutput("Loader");
@@ -322,64 +251,47 @@ void Loader::prepareFrame(FrameResources* fr)
     //Log("Camera position: " << pubo.camPos.x << " " << pubo.camPos.y << " " << pubo.camPos.z << endl); // Camera position: -0.0386716 0.2 0.51695
 
     engine->shaders.pbrShader.uploadToGPU(tr, pubo, pubo2);
+
+    // we should have 1 or 2 objects
+    size_t objectCount = engine->mstore.getMovingSceneObjectCount();
     // change individual objects position:
-    //auto grp = engine->objectStore.getGroup("knife_group");
-    vector<LineDef> boundingBoxes;
-    if (false) {
-        for (auto& wo : engine->objectStore.getSortedList()) {
-            //Log(" adapt object " << obj.get()->objectNum << endl);
-            //WorldObject *wo = obj.get();
-            //PBRShader::DynamicModelUBO* buf = engine->shaders.pbrShader.getAccessToModel(tr, wo->objectNum);
-            PBRShader::DynamicModelUBO* buf = engine->objectStore.startWorking(tr, wo);
-            if (spinningBox) {
-                // Define a constant rotation speed (radians per second)
-                double rotationSpeed = glm::radians(5.0f);
-                if (!alterObjectCoords) {
-                    rotationSpeed = glm::radians(15.0f);
-                }
-
-                // Calculate the rotation angle based on the elapsed time
-                //float rotationAngle = rotationSpeed * (seconds - spinTimeSeconds);
-                float rotationAngle = rotationSpeed * deltaSeconds;
-
-                // Apply the rotation to the modeltransform matrix
-                if (doRotation) {
-                    //modeltransform = glm::rotate(wo->mesh->baseTransform, -rotationAngle, glm::vec3(0.0f, 1.0f, 0.0f));
-                    //if (alterObjectCoords) {
-                    //    modeltransform = glm::rotate(wo->mesh->baseTransform, -rotationAngle, glm::vec3(0.0f, 0.0f, 1.0f));
-                    //}
-                    object->rot().y += rotationAngle;
-                }
+    // 
+    for (int i = 0; i < objectCount; ++i) {
+        SceneObject* wo = engine->mstore.getMovingSceneObject(i);
+        if (spinningBox) {
+            // Define a constant rotation speed (radians per second)
+            double rotationSpeed = glm::radians(5.0f);
+            if (!alterObjectCoords) {
+                rotationSpeed = glm::radians(15.0f);
             }
-            // standard model matrix
-            mat4 modeltransform;
-            wo->calculateStandardModelTransform(modeltransform);
-            buf->model = modeltransform;
-            buf->params[0].intensity = 7.0f; // adjust sun light intensity
-            if (!wo->enabled)   buf->disableRendering();
 
-            // log object distance to camera
-            //float distanceToCamera = glm::length(pos - pubo.camPos);
-            //Log(" Object " << wo->objectNum << " distance to camera: " << distanceToCamera << endl);
+            // Calculate the rotation angle based on the elapsed time
+            //float rotationAngle = rotationSpeed * (seconds - spinTimeSeconds);
+            float rotationAngle = rotationSpeed * deltaSeconds;
 
-            //buf->material.specularFactor = vec4(30.0f);
-            //buf->material.workflow = 1.3f;
-            //buf->material.baseColorTextureSet = 4;
-            //buf->flags |= 0x1; // set flag for dicard rendering
-
-            //engine->meshStore.debugRenderMeshlet(wo, tr, modeltransform);
-            //engine->meshStore.debugRenderMeshletFromBuffers(wo, tr, modeltransform, 185);
-            //engine->meshStore.debugRenderMeshletFromBuffers(wo, tr, modeltransform);
-
-            if (useDefaultNormalLineLength) {
-                //engine->meshStore.debugGraphics(wo, tr, modeltransform);
+            // Apply the rotation to the modeltransform matrix
+            if (doRotation) {
+                //modeltransform = glm::rotate(wo->mesh->baseTransform, -rotationAngle, glm::vec3(0.0f, 1.0f, 0.0f));
+                //if (alterObjectCoords) {
+                //    modeltransform = glm::rotate(wo->mesh->baseTransform, -rotationAngle, glm::vec3(0.0f, 0.0f, 1.0f));
+                //}
+                wo->rot.y += rotationAngle;
             }
-            else {
-                //engine->meshStore.debugGraphics(wo, tr, modeltransform, true, false, false);
-            }
-            if (wo->enableDebugGraphics) engine->meshStore.debugGraphics(wo, tr, modeltransform, true, true, false, true);
-            engine->objectStore.stopWorking(tr, wo);
         }
+        // standard model matrix
+        mat4 modeltransform;
+        engine->mstore.updateMovingModelParams(wo);
+        engine->globalRendering.gpuMemory.flushBuffer(BufferType::ModelsParam);
+        //wo->calculateStandardModelTransform(modeltransform);
+        //buf->model = modeltransform;
+        //buf->params[0].intensity = 7.0f; // adjust sun light intensity
+        //if (!wo->enabled)   buf->disableRendering();
+
+        // log object distance to camera
+        //float distanceToCamera = glm::length(pos - pubo.camPos);
+        //Log(" Object " << wo->objectNum << " distance to camera: " << distanceToCamera << endl);
+
+
     }
     // lines
     engine->shaders.lineShader.prepareAddLines(tr);

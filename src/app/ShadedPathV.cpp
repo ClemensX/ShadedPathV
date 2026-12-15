@@ -7,7 +7,6 @@
 #include "LineApp.h"
 #include "SimpleApp.h"
 #include "DeviceCoordApp.h"
-#include "GeneratedTexturesApp.h"
 #include "gltfTerrainApp.h"
 #include "gltfObjectsApp.h"
 #include "glbLodMerger.h"
@@ -17,7 +16,6 @@
 #include "incoming.h"
 #include "LandscapeGenerator.h"
 #include "Loader.h"
-#include "MeshManager.h"
 #include "Rocks.h"
 #include "Forest.h"
 #include "SceneEditor.h"
@@ -41,17 +39,15 @@ int mainOne(int argc, char* argv[])
     //SimpleApp app; // vr ok (some stuttering - will not be investigated)
     //DeviceCoordApp app; // vr not supported
     //gltfTerrainApp app; // vr ok
-    //GeneratedTexturesApp app; // TODO: does not even work in 2D
-    //gltfObjectsApp app; // vr ok, also skybox
+    gltfObjectsApp app; // vr ok, also skybox
     //BillboardDemo app; // vr ok
     //TextureViewer app; // vr ok
     //LandscapeDemo app; // vr ok
     //Incoming app;
     //LandscapeGenerator app; // vr ok with limited support
     //Loader app;
-    //MeshManager app;
     //Rocks app;
-    Forest app;
+    //Forest app;
     //glbLodMerger app; // vr not supported
     //LODEditor app;
     //SceneEditor app;

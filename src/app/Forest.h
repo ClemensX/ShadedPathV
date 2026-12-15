@@ -22,7 +22,6 @@ public:
     void gatherUIDetails();
 private:
     World world;
-    //WorldObject *object = nullptr;
     MeshInfoMetadata* terrainMeta = nullptr;
     float plus = 0.0f;
     bool shouldStopEngine = false;

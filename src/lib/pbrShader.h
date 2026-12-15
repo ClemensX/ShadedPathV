@@ -256,9 +256,6 @@ public:
 
 	// per frame update of UBOs / MVPs
 	void uploadToGPU(FrameResources& tr, UniformBufferObject& ubo, UniformBufferObject& ubo2); // TODO automate handling of 2nd UBO
-	// one-time prefill PBR parameters in the dynamic Uniform Buffer.
-    // Called once before rendering starts. Apps can change settings anytime by accessing the dynamic buffer via getAccessToModel()
-	void prefillModelParameters(FrameResources& tr);
 
 	void fillTextureIndexesFromMesh(PBRTextureIndexes& ind, MeshInfo* mesh);
 	struct LightSource {

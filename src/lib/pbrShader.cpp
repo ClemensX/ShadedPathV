@@ -215,23 +215,6 @@ void PBRShader::prefillModelParametersSingleMesh(FrameResources& fr, MeshInfo* m
 	}
 }
 
-void PBRShader::prefillModelParameters(FrameResources& fr)
-{
-	auto& objs = engine->objectStore.getSortedList();
-	for (auto obj : objs) {
-		int uboIndex = obj->dynamicModelUBOIndex;
-		prefillModelParametersSingleMesh(fr, obj->mesh, obj, uboIndex++);
-		// test prim visitor:
-		engine->objectStore.forEachAdditionalPrimitiveMesh(obj, [&](MeshInfo* primMesh) {
-			// do something with primMesh
-            Log(" PBRShader prefillModelParameters: additional primitive mesh found: " << primMesh->name << " mesh index: " << primMesh->gltfMeshIndex << " prim index: " << primMesh->gltfPrimitiveIndex << "\n");
-			prefillModelParametersSingleMesh(fr, primMesh, obj, uboIndex++);
-		});
-
-	}
-
-}
-
 void PBRShader::createCommandBuffer(FrameResources& tr)
 {
 	PBRSubShader& sub = globalSubShaders[tr.frameIndex];
@@ -473,8 +456,6 @@ void PBRSubShader::initSingle(FrameResources& tr, ShaderState& shaderState)
 
 void PBRSubShader::allocateCommandBuffer(FrameResources& tr, VkCommandBuffer* cmdBufferPtr, const char* debugName)
 {
-	pbrShader->prefillModelParameters(tr);
-
 	auto& device = engine->globalRendering.device;
 	auto& global = engine->globalRendering;
 	auto& shaders = engine->shaders;
