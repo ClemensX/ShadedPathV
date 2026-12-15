@@ -83,6 +83,18 @@ void Sound::changeSound(WorldObject* wo, std::string soundId)
 	playSound(soundId, SoundCategory::EFFECT);
 }
 
+void Sound::changeSound(SceneObject* so, std::string soundId)
+{
+	if (!enabled) return;
+	assert(sounds.count(soundId) > 0);
+	SoundDef* sound = &sounds[soundId];
+	if (so->playing) {
+		// TODO stop sound
+	}
+	so->soundDef = sound;
+	playSound(soundId, SoundCategory::EFFECT);
+}
+
 void Sound::Update(Camera* camera) {
 	if (!enabled) return;
 	glm::vec3 pos(camera->getPosition());
@@ -92,13 +104,14 @@ void Sound::Update(Camera* camera) {
 	ma_engine_listener_set_position(&sound_engine, 0, pos.x, pos.y, pos.z);
 	ma_engine_listener_set_direction(&sound_engine, 0, lookAt.x, lookAt.y, lookAt.z);
 	// adjust sound positions
-	for (int i = 0; i < audibleWorldObjects.size(); i++) {
-		WorldObject* wo = audibleWorldObjects[i];
-		if (wo->soundDef == nullptr) {
+	for (int i = 0; i < audibleSceneObjects.size(); i++) {
+		SceneObject* so = audibleSceneObjects[i];
+		if (so->soundDef == nullptr) {
 			continue;  // nothing to play right now
 		} else {
 			// adjust positioning
-			ma_sound_set_position(wo->soundDef->masound, wo->pos().x, wo->pos().y, wo->pos().z);
+			ma_sound_set_position(so->soundDef->masound, so->pos.x, so->pos.y, so->pos.z);
+            Log("Sound::Update: SceneObject " << i << " pos(" << so->pos.x << ", " << so->pos.y << ", " << so->pos.z << ")" << std::endl);
 		}
 	}
 	//Camera* cam = &xapp().camera;;
@@ -274,7 +287,12 @@ void Sound::lowBackgroundMusicVolume(bool volumeDown) {
 
 void Sound::addWorldObject(WorldObject* wo) {
 	if (!enabled) return;
-	audibleWorldObjects.push_back(wo);
+	//audibleWorldObjects.push_back(wo);
+}
+
+void Sound::addSceneObject(SceneObject* so) {
+	if (!enabled) return;
+	audibleSceneObjects.push_back(so);
 }
 
 #define DO_NOTHING_FRAME_COUNT 5

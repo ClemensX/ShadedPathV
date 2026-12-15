@@ -117,8 +117,8 @@ void gltfObjectsApp::init() {
     engine->sound.openSoundFile("power.ogg", "BACKGROUND_MUSIC", true);
     //engine->sound.playSound("BACKGROUND_MUSIC", SoundCategory::MUSIC, 1.0f, 6000);
     // add sound to object
-    //engine->sound.addWorldObject(bottleX);
-    //engine->sound.changeSound(bottleX, "BACKGROUND_MUSIC");
+    engine->sound.addSceneObject(bottleX);
+    engine->sound.changeSound(bottleX, "BACKGROUND_MUSIC");
     prepareWindowOutput("glTF Objects App");
     engine->presentation.startUI();
 }
@@ -200,7 +200,7 @@ void gltfObjectsApp::prepareFrame(FrameResources* fr)
             if (i == 0) {
                 wo->pos = vec3(0.0f + (plus / 10.0f), 0.0f, 0.0f);
             } else {
-                wo->pos = vec3(0.0f + (plus / 100.0f), 0.0f, 0.0f);w
+                wo->pos = vec3(0.0f + (plus / 100.0f), 0.0f, 0.0f);
             }
         } else {
             if (i == 0) {

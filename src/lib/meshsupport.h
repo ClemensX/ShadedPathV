@@ -134,12 +134,19 @@ struct GPUModelParam {
 };
 
 // structure for CPU-side representation of objects, not transferred to GPU
+struct SoundDef;
+
 struct SceneObject {
 	glm::vec3 pos;
 	glm::vec3 rot;
 	glm::vec3 scale;
     ModelIndex index; // index into global model array
     MeshFlagsCollection flags; // set these flags in app code, they will be translated into GPUModel.flags
+	// 3d sound 
+	bool stopped; // a running cue may temporarily stopped
+	bool playing; // true == current cue is actually running
+	SoundDef* soundDef = nullptr;
+	int maxListeningDistance; // disable sound if farther away than this
 };
 
 struct GPUMaterial {

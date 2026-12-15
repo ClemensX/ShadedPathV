@@ -1,5 +1,6 @@
 #pragma once
 class WorldObject;
+struct SceneObject;
 
 enum SoundCategory { MUSIC, EFFECT };
 
@@ -23,13 +24,16 @@ public:
 	~Sound(void);
 	void init(bool playJingle = true);
 	void addWorldObject(WorldObject* wo);
+	void addSceneObject(SceneObject* so);
 	std::unordered_map<std::string, SoundDef> sounds;
 	// engine jingle:
 	inline static const std::string SHADED_PATH_JINGLE_FILE = "shaded_path_jingle.ogg";
 	inline static const std::string SHADED_PATH_JINGLE = "shaded_path_jingle";
 private:
 	std::wstring project_filename;
-	std::vector<WorldObject*> audibleWorldObjects;  // index used instead of passing WorldObject down to sound class
+	//std::vector<WorldObject*> audibleWorldObjects;  // index used instead of passing WorldObject down to sound class
+	std::vector<SceneObject*> audibleSceneObjects;  // index used instead of passing SceneObject down to sound class
+
 
 	int numDoNothingFrames = 0;
 	bool recalculateSound();
@@ -46,5 +50,6 @@ public:
     void setSoundRolloff(std::string id, float rolloff);
 	void lowBackgroundMusicVolume(bool volumeDown = true);
 	void changeSound(WorldObject* wo, std::string soundId);
+	void changeSound(SceneObject* so, std::string soundId);
     bool enabled = false;
 };
