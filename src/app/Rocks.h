@@ -18,10 +18,10 @@ public:
     void processImage(FrameResources* fi) override;
     bool shouldClose() override;
     void handleInput(InputState& inputState) override;
-    void addRandomRocks(std::vector<WorldObject*>& rocks, World& world, MeshInfo* meshInfo);
+    void addRandomRocks(World& world, MeshInfoIndex meshIndex);
 private:
     World world;
-    WorldObject *object = nullptr;
+    SceneObject *object = nullptr;
     float plus = 0.0f;
     bool shouldStopEngine = false;
     bool enableUI = true;

@@ -7,7 +7,6 @@
 #include "LineApp.h"
 #include "SimpleApp.h"
 #include "DeviceCoordApp.h"
-#include "gltfTerrainApp.h"
 #include "gltfObjectsApp.h"
 #include "glbLodMerger.h"
 #include "BillboardDemo.h"
@@ -38,18 +37,18 @@ int mainOne(int argc, char* argv[])
     //LineApp app; // vr ok
     //SimpleApp app; // vr ok (some stuttering - will not be investigated)
     //DeviceCoordApp app; // vr not supported
-    //gltfTerrainApp app; // vr ok
-    gltfObjectsApp app; // vr ok, also skybox
+    //gltfObjectsApp app; // vr ok, also skybox
     //BillboardDemo app; // vr ok
     //TextureViewer app; // vr ok
     //LandscapeDemo app; // vr ok
     //Incoming app;
     //LandscapeGenerator app; // vr ok with limited support
     //Loader app;
-    //Rocks app;
+    Rocks app;
     //Forest app;
     //glbLodMerger app; // vr not supported
     //LODEditor app;
+
     //SceneEditor app;
 
     Log("main() start!\n");
@@ -65,7 +64,7 @@ int mainOne(int argc, char* argv[])
         .setEnableLines(true)
         .setDebugWindowPosition(true)
         .setEnableUI(true)
-        .setEnableSound(true)
+        //.setEnableSound(true)
         //.setVR(true)
         //.setStereo(true)
         .failIfNoVR(true)

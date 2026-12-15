@@ -111,7 +111,7 @@ void Sound::Update(Camera* camera) {
 		} else {
 			// adjust positioning
 			ma_sound_set_position(so->soundDef->masound, so->pos.x, so->pos.y, so->pos.z);
-            Log("Sound::Update: SceneObject " << i << " pos(" << so->pos.x << ", " << so->pos.y << ", " << so->pos.z << ")" << std::endl);
+            //Log("Sound::Update: SceneObject " << i << " pos(" << so->pos.x << ", " << so->pos.y << ", " << so->pos.z << ")" << std::endl);
 		}
 	}
 	//Camera* cam = &xapp().camera;;

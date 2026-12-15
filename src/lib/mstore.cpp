@@ -316,8 +316,8 @@ void MStore::collectLodInfos(MeshFile* mfile)
 	}
 
     // validate lod info:
-	//debugListMeshes();
-	//debugListLodsOfFile(mfile);
+	debugListMeshes();
+	debugListLodsOfFile(mfile);
 	validateLods(mfile);
 
 	// assign lod info to materials:

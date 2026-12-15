@@ -63,7 +63,7 @@ add_executable(app
   AppSupport.cpp
   DeviceCoordApp.cpp
   
-  gltfTerrainApp.cpp
+  
   gltfObjectsApp.cpp
   BillboardDemo.cpp
   LandscapeDemo1.cpp
