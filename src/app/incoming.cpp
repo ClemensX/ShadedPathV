@@ -88,7 +88,7 @@ void Incoming::addRandomRockFormations(RockWave waveName, std::vector<WorldObjec
 
 void Incoming::init() {
     engine->sound.init();
-    bool debugObjects = true; // false to disable all helper objects
+    bool debugObjects = false; // false to disable all helper objects
     float aspectRatio = engine->getAspect();
 
     // 2 square km world size
@@ -98,10 +98,11 @@ void Incoming::init() {
 
     MeshFlagsCollection meshFlags = MeshFlagsCollection(MeshFlags::MESH_TYPE_NO_TEXTURES);
     //meshFlags.setFlag(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER);
-    engine->meshStore.loadMesh("incoming/valley_Mesh_0.5.glb", "WorldBaseTerrain", meshFlags);
+    MeshFile* loaded = engine->mstore.loadMesh("incoming/valley_Mesh_0.5.glb", "WorldBaseTerrain", meshFlags);
+    assert(loaded->allMeshes.size() == 1);
+    MeshInfoIndex terrainMeshIndex = loaded->allMeshes[0].meshIndex;
     //engine->meshStore.loadMesh("desert_cmp.glb", "WorldBaseTerrain", meshFlags);
     //engine->meshStore.loadMesh("desert3_cmp.glb", "WorldBaseTerrain");
-    engine->objectStore.createGroup(GroupTerrainName, GroupTerrain);
     if (debugObjects) {
         engine->objectStore.createGroup(GroupDebugName, GroupDebug);
         engine->meshStore.loadMesh("small_knife_dagger2/scene.gltf", "Knife");
@@ -112,20 +113,28 @@ void Incoming::init() {
     }
 
     // terrain (has to be first object in world)
-    auto terrain = engine->objectStore.addObject(GroupTerrainName, "WorldBaseTerrain", vec3(0.3f, 0.0f, 0.0f));
+    SceneObject* terrain = engine->mstore.addObject(terrainMeshIndex, glm::vec3(0.3f, 0.0f, 0.0f), meshFlags);
+
+    //auto terrain = engine->objectStore.addObject(GroupTerrainName, "WorldBaseTerrain", vec3(0.3f, 0.0f, 0.0f));
 
     // rocks
-    engine->objectStore.createGroup(GroupRocksName, GroupRocks);
-    engine->meshStore.loadMesh("rocks_multi_cmp.glb", "Rocks");
-    addRandomRockFormations(RockWave::Cube, rockObjects);
+    //engine->objectStore.createGroup(GroupRocksName, GroupRocks);
+    //engine->meshStore.loadMesh("rocks_multi_cmp.glb", "Rocks");
+    //addRandomRockFormations(RockWave::Cube, rockObjects);
 
     // weapon
-    engine->objectStore.createGroup(GroupGunName, GroupGun);
-    engine->meshStore.loadMesh("cyberpunk_pistol_cmp.glb", "Gun", MeshFlagsCollection(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER));
-    gun = engine->objectStore.addObject(GroupGunName, "Gun", vec3(4.97f, 57.39f, -3.9));
-    gun->scale() = vec3(0.03f, 0.03f, 0.03f);
+    meshFlags = MeshFlagsCollection(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER);
+    //meshFlags.setFlag(MeshFlags::MESH_TYPE_LOD);
+    meshFlags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+    // non-LOD mesh for gun
+    loaded = engine->mstore.loadMesh("cyberpunk_pistol.glb", "Gun", meshFlags);
+    MeshInfoIndex meshIndex = loaded->mainMeshes[0].meshIndex;
+    gun = engine->mstore.addObject(meshIndex, vec3(4.97f, 57.39f, -3.9), meshFlags);
+
+    //gun = engine->objectStore.addObject(GroupGunName, "Gun", vec3(4.97f, 57.39f, -3.9));
+    gun->scale = vec3(0.03f, 0.03f, 0.03f);
     //gun->rot() = vec3(4.8, 6.4, 7.4);
-    gun->rot() = vec3(0.1, 0.1, 0.1);
+    gun->rot = vec3(0.1, 0.1, 0.1);
     worldObject = gun;
 
     if (debugObjects) {
@@ -139,7 +148,9 @@ void Incoming::init() {
         auto box10 = engine->objectStore.addObject(GroupDebugName, "Box10", vec3(-5.57332f, 57.3f, 3.70005));
         auto box100 = engine->objectStore.addObject(GroupDebugName, "Box100", vec3(120.57332f, 57.3f, 3.70005));
     }
-    world.transformToWorld(terrain);
+    world.transformToWorld(terrain, engine->mstore);
+    mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+    engine->mstore.prepareGPUModels(terrain, baseTransform);
     auto p = hmdPositioner.getPosition();
 
     // heightmap
@@ -148,8 +159,8 @@ void Incoming::init() {
     auto texHeightmap = engine->textureStore.getTexture("heightmap");
     world.setHeightmap(texHeightmap);
     unsigned int texIndexHeightmap = texHeightmap->index;
-    world.prepareUltimateHeightmap(terrain);
-    world.paths.init(&world, terrain, &world.ultHeightInfo);
+    world.prepareUltimateHeightmap(terrain, engine->mstore);
+    world.paths.init(&world, &world.ultHeightInfo);
     // switch to walking mode:
     fpPositioner.setModeWalking();
     hmdPositioner.setModeWalking();
@@ -167,7 +178,17 @@ void Incoming::init() {
 
 
     engine->shaders.clearShader.setClearColor(vec4(0.1f, 0.1f, 0.9f, 1.0f));
-    engine->shaders.pbrShader.initialUpload();
+    PBRShader::LightSource ls;
+    ls.color = vec3(1.0f);
+    ls.position = vec3(75.0f, 30.5f, -40.0f);
+
+    GPUFrameParam frameParam;
+    engine->shaders.pbrShader.fillStandardFrameParams(frameParam);
+    engine->shaders.pbrShader.changeLightSource(frameParam, ls.color, ls.position);
+    frameParam.intensity = 0.7f; // adjust sun light intensity
+    frameParam.scaleIBLAmbient = 1.0f; // adjust ambient light intensity
+    engine->shaders.pbrShader.setFrameParam(frameParam, 0);
+    engine->shaders.pbrShader.initialUpload(true);
     if (enableLines) {
         // Grid with 100m squares, floor on -10m, ceiling on 372m
         Grid* grid = world.createWorldGrid(100.0f, 0.0f);
@@ -184,7 +205,7 @@ void Incoming::init() {
 
     // add sound to object
     if (engine->isSoundEnabled()) {
-        engine->sound.addWorldObject(gun);
+        engine->sound.addSceneObject(gun);
         //engine->sound.changeSound(gun, "BACKGROUND_MUSIC");
         //engine->sound.setSoundRolloff("BACKGROUND_MUSIC", 0.1f);
     }
@@ -348,7 +369,7 @@ void Incoming::prepareFrame(FrameResources* fr)
     // game Logic
     if (game.isGamePhase(PhasePrepare)) {
         // pickup weapon - check distance
-        float dist = gun->distanceTo(camera->getPosition());
+        float dist = length(camera->getPosition() - gun->pos);//gun->distanceTo(camera->getPosition());
         //Log("Distance to weapon: " << dist << endl);
         if ( dist < pickupDistance) {
             Log("Picked up weapon" << endl);

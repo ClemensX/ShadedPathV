@@ -41,10 +41,10 @@ int mainOne(int argc, char* argv[])
     //BillboardDemo app; // vr ok
     //TextureViewer app; // vr ok
     //LandscapeDemo app; // vr ok
-    //Incoming app;
+    Incoming app;
     //LandscapeGenerator app; // vr ok with limited support
     //Loader app;
-    Rocks app;
+    //Rocks app;
     //Forest app;
     //glbLodMerger app; // vr not supported
     //LODEditor app;

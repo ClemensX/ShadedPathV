@@ -37,6 +37,7 @@ set (SOURCES
   imgui/imgui_widgets.cpp
   imgui/imgui.cpp
   WorldCreator.cpp
+  mstoreNav.cpp
 #  volk/volk.cpp
 )
 if (OPENXR_INC)

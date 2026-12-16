@@ -152,23 +152,23 @@ vec3 World::getRandomPos(float minHeight) {
 void World::transformToWorld(WorldObject* terrain)
 {
 	if (sizex == 0.0f || sizey == 0.0f || sizez == 0.0f) {
-        Error("World::transformToWorld: world size not set");
-    }
+		Error("World::transformToWorld: world size not set");
+	}
 	// compare terrain->mesh->baseTransform to identity matrix
 	glm::mat4 identity(1.0f);
 	if (terrain->mesh->baseTransform != identity) {
-        Error("World::transformToWorld: terrain baseTransform not identity matrix");
-    }
+		Error("World::transformToWorld: terrain baseTransform not identity matrix");
+	}
 
 	// current terrain size:
 	BoundingBox box;
-    terrain->getBoundingBoxWorld(box, mat4(1.0f)); // assume terrain is at origin with no transform
+	terrain->getBoundingBoxWorld(box, mat4(1.0f)); // assume terrain is at origin with no transform
 	Log(" old terrain size: " << box.max.x - box.min.x << " " << box.max.y - box.min.y << " " << box.max.z - box.min.z << std::endl);
 	float factor = sizex / (box.max.x - box.min.x);
 	int factorRounded = (int)round(factor);
 	if (abs((float)factorRounded - factor) > 0.1f) {
-        Error("World::transformToWorld: terrain size not a multiple of world size");
-    }
+		Error("World::transformToWorld: terrain size not a multiple of world size");
+	}
 	// scale terrain to world size:
 	glm::vec3 scaleVec(factor);
 	glm::mat4 transform(1.0);
@@ -181,6 +181,43 @@ void World::transformToWorld(WorldObject* terrain)
 	glm::vec3 moveVec = worldCenter - center;
 	transform = glm::translate(transform, moveVec);
 	terrain->mesh->baseTransform = transform;
+}
+
+void World::transformToWorld(SceneObject* terrain, MStore& store)
+{
+    MStoreNav nav(store);
+    GPUMeshInfo* meshInfo = nav.getGPUMeshInfoFromSceneObject(terrain);
+	if (sizex == 0.0f || sizey == 0.0f || sizez == 0.0f) {
+		Error("World::transformToWorld: world size not set");
+	}
+	// compare terrain->mesh->baseTransform to identity matrix
+	glm::mat4 identity(1.0f);
+	if (meshInfo->baseTransform != identity) {
+		Error("World::transformToWorld: terrain baseTransform not identity matrix");
+	}
+
+	// current terrain size:
+	BoundingBox box;
+    store.getBoundingBoxWorld(terrain, box);
+	//terrain->getBoundingBoxWorld(box, mat4(1.0f)); // assume terrain is at origin with no transform
+	Log(" old terrain size: " << box.max.x - box.min.x << " " << box.max.y - box.min.y << " " << box.max.z - box.min.z << std::endl);
+	float factor = sizex / (box.max.x - box.min.x);
+	int factorRounded = (int)round(factor);
+	if (abs((float)factorRounded - factor) > 0.1f) {
+		Error("World::transformToWorld: terrain size not a multiple of world size");
+	}
+	// scale terrain to world size:
+	glm::vec3 scaleVec(factor);
+	glm::mat4 transform(1.0);
+	transform = glm::scale(transform, scaleVec);
+
+	// move terrain to world center:
+	glm::vec3 center = (box.min + box.max) / 2.0f;
+	center.y = 0;// -1000.0f;
+	glm::vec3 worldCenter(0.0f, 0.0f, 0.0f);
+	glm::vec3 moveVec = worldCenter - center;
+	transform = glm::translate(transform, moveVec);
+    meshInfo->baseTransform = transform; // for this to be pushed to GPU, this call needs to be done in init
 }
 
 void World::setHeightmap(TextureID heightmap)
@@ -329,12 +366,11 @@ size_t World::getSquareIndex(UltimateHeightmapInfo& info, int x, int z)
 
 size_t World::getTriangleIndex(UltimateHeightmapInfo& info, float x, float z)
 {
-	WorldObject* terrain = info.terrain;
 	size_t xI = calcGridIndex(ultHeightInfo, x);
 	size_t zI = calcGridIndex(ultHeightInfo, z);
 	size_t idx = getSquareIndex(ultHeightInfo, xI, zI);
 
-	vec3& v0 = terrain->mesh->vertices[terrain->mesh->indices[idx]].pos;
+	vec3& v0 = info.terrainMeshMeta->vertices[info.terrainMeshMeta->indices[idx]].pos;
 	// if slope > 1, we are in the upper triangle, otherwise in the lower one
     float slope = (v0.z - z) / (v0.x - x);
     if (slope >= 1.0f) {
@@ -346,11 +382,10 @@ size_t World::getTriangleIndex(UltimateHeightmapInfo& info, float x, float z)
 
 float World::getHeightmapValue(UltimateHeightmapInfo& info, float x, float z)
 {
-	WorldObject* terrain = info.terrain;
 	size_t idx = getTriangleIndex(info, x, z);
-    vec3& v0 = terrain->mesh->vertices[terrain->mesh->indices[idx]].pos;
-    vec3& v1 = terrain->mesh->vertices[terrain->mesh->indices[idx + 1]].pos;
-    vec3& v2 = terrain->mesh->vertices[terrain->mesh->indices[idx + 2]].pos;
+    vec3& v0 = info.terrainMeshMeta->vertices[info.terrainMeshMeta->indices[idx]].pos;
+    vec3& v1 = info.terrainMeshMeta->vertices[info.terrainMeshMeta->indices[idx + 1]].pos;
+    vec3& v2 = info.terrainMeshMeta->vertices[info.terrainMeshMeta->indices[idx + 2]].pos;
     vec3 p(x, 0.0f, z);
     float h = interpolateY2(p, v0, v1, v2);
 	//p.y = h;
@@ -456,6 +491,58 @@ void World::checkTerrainSuitableForHeightmap(WorldObject* terrain)
 		i++;
 	}
 	ultHeightInfo.terrain = terrain;
+}
+
+void World::prepareUltimateHeightmap(SceneObject* terrain, MStore& store)
+{
+	MStoreNav nav(store);
+	GPUMeshInfo* meshInfo = nav.getGPUMeshInfoFromSceneObject(terrain);
+    MeshInfoMetadata* meshMeta = store.getMeshMetadata(meshInfo->index);
+	size_t indexCount = meshMeta->indices.size();
+	ultHeightInfo.numTriangles = indexCount / 3;
+	ultHeightInfo.numSquares = ultHeightInfo.numTriangles / 2;
+	ultHeightInfo.squaresPerLine = sqrt(ultHeightInfo.numSquares);
+	size_t indicesPerLine = ultHeightInfo.squaresPerLine * 6;
+
+	// iterate over one line of triangles in mesh data to prepare the sorted set of x and z coords
+	for (size_t i = 0; i < indicesPerLine; i += 3) {
+		glm::vec3 v0 = meshMeta->vertices[meshMeta->indices[i]].pos;
+		glm::vec3 v1 = meshMeta->vertices[meshMeta->indices[i + 1]].pos;
+		glm::vec3 v2 = meshMeta->vertices[meshMeta->indices[i + 2]].pos;
+		ultHeightInfo.sortedSetX.insert(v0.x);
+		ultHeightInfo.sortedSetX.insert(v1.x);
+		ultHeightInfo.sortedSetX.insert(v2.x);
+	}
+	if (ultHeightInfo.sortedSetX.size() != ultHeightInfo.squaresPerLine + 1) {
+		Error("World::ultimateHeightmapCalculation: terrain data is not on grid");
+	}
+	float lastEl = *ultHeightInfo.sortedSetX.rbegin();
+	Log("last el " << lastEl << " dist calc: " << (lastEl / ultHeightInfo.sortedSetX.size()) << std::endl);
+	ultHeightInfo.maxXZ = lastEl;
+	ultHeightInfo.calcDist = lastEl / ultHeightInfo.sortedSetX.size();
+	ultHeightInfo.gridIndex.resize(ultHeightInfo.sortedSetX.size());
+	size_t i = 0;
+	for (auto& el : ultHeightInfo.sortedSetX) {
+		ultHeightInfo.gridIndex[i] = el;
+		i++;
+	}
+	ultHeightInfo.terrainScene = terrain;
+    ultHeightInfo.terrainMeshMeta = meshMeta;
+
+	// test border cases:
+	bool testing = true;
+	if (testing) {
+		float h = getHeightmapValue(-200.0f, 512.0f);
+		h = getHeightmapValue(-512.0f, 512.0f);
+		h = getHeightmapValue(512.0f, -512.0f);
+		h = getHeightmapValue(512.0f, 512.0f);
+		h = getHeightmapValue(-512.0f, -512.0f);
+		h = getHeightmapValue(-200.0f, 500.0f);
+
+		float hwc = getHeightmapValueWC(-200.0f, 500.0f);
+		Log("hwc: " << hwc << std::endl);
+	}
+
 }
 
 void World::prepareUltimateHeightmap(WorldObject* terrain)

@@ -1,7 +1,7 @@
 #pragma once
 
 // example for loading and rendering gltf models
-class Incoming : ShadedPathApplication, public AppSupport
+class Incoming : public ShadedPathApplication, public AppSupport
 {
 public:
     enum class RockWave { Cube };
@@ -32,8 +32,8 @@ public:
 
 private:
     void updatePerFrame(ThreadResources& tr);
-    WorldObject* worldObject = nullptr;
-    WorldObject* gun = nullptr;
+    SceneObject* worldObject = nullptr;
+    SceneObject* gun = nullptr;
     bool holdWeapon = false;
     bool processGunshot = false;
     float pickupDistance = 2.3f;
