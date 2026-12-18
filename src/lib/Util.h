@@ -353,6 +353,24 @@ public:
     {
         return a + RandF() * (b - a);
     }
+
+    // check if a 4x4 matrix is valid (no NaN or Inf values, and has a non-zero determinant)
+    // also zero matrix will be considered invalid (it also has a determinant of 0)
+    static bool isValidMatrix(const glm::mat4& matrix) {
+        for (int col = 0; col < 4; ++col)
+            for (int row = 0; row < 4; ++row)
+                if (!std::isfinite(matrix[col][row]))
+                    return false;
+
+        glm::dmat3 linear(matrix);
+        for (int col = 0; col < 3; ++col) {
+            double length = glm::length(linear[col]);
+            if (length == 0.0) return false;
+            linear[col] /= length;
+        }
+
+        return std::abs(glm::determinant(linear)) > 1e-6;
+    }
 };
 
 // Spatial data for creating hightmap, tailored for Diamond-square algorithm

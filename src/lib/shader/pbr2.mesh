@@ -1,6 +1,6 @@
 #version 460
-#extension GL_EXT_debug_printf : disable
-//#define DEBUG_PRINTF
+#extension GL_EXT_debug_printf : enable
+#define DEBUG_PRINTF
 #extension GL_EXT_mesh_shader : enable
 #extension GL_ARB_gpu_shader_int64 : require
 #extension GL_EXT_buffer_reference : require

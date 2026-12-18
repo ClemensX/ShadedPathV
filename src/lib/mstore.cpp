@@ -1112,6 +1112,10 @@ void MStore::getBoundingBoxWorld(SceneObject* obj, BoundingBox& box)
 {
 	GPUModel* model = getGPUModel(obj);
     GPUMeshInfo* meshInfo = getGPUMeshInfo(model->meshNumber);
+    if (!MathHelper::isValidMatrix(model->model)) {
+        Error("MStore::getBoundingBoxWorld: Invalid model matrix for model " + std::to_string(model->meshNumber.asSize()));
+        return;
+    }
 
 	// get BB in raw object coords:
 	getBoundingBox(box, *meshInfo);

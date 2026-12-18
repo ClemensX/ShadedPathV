@@ -115,10 +115,12 @@ void Loader::init() {
     //engine->mstore.loadMesh("tree_primitives.gltf", "Mesh", flags);
     //engine->mstore.loadMesh("cube_single.gltf", "SingleMesh", flags);
     //engine->mstore.loadMesh("DamagedHelmet_cmp.glb", "SingleMesh", flags);
-    flags.setFlag(MeshFlags::MESH_TYPE_LOD);
     //engine->mstore.loadMesh("test_multi_prim_lod.gltf", "Mesh", flags);
     //engine->mstore.loadMesh("tree_lod_primitives.gltf", "Mesh", flags);
-    engine->mstore.loadMesh("Acacia_A_lod_cmp.glb", "Mesh", flags);
+    engine->mstore.loadMesh("incoming/valley_Mesh_0.5.glb", "Mesh", flags);
+
+    //flags.setFlag(MeshFlags::MESH_TYPE_LOD);
+    //engine->mstore.loadMesh("Acacia_A_lod_cmp.glb", "Mesh", flags);
     int meshNum = 0;
     MeshFile* loaded = mstore.getMeshFileByID("Mesh"); // ensure we can retrieve the mesh file by ID
     //MeshInfoIndex meshIndex = loaded->byName("Sphere").meshIndex;

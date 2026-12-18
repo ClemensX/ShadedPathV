@@ -15,6 +15,9 @@ void Incoming::run(ContinuationInfo* cont)
         vec3 camStart(5.38f, 58.7576f, 5.30f);
         initCamera(camStart, vec3(0.0f, 50.0f, -100.0f), vec3(0.0f, 1.0f, 0.0f));
         setMaxSpeed(15.0f);
+        Movement mv;
+        mv.walkSpeedMS *= 100; // get really fast walking speed for debug
+        camera->resetSpeed(mv);
 
         if (enableIntersectTest) {
             intersectTestLine.color = Colors::Red;
@@ -126,6 +129,7 @@ void Incoming::init() {
     meshFlags = MeshFlagsCollection(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER);
     //meshFlags.setFlag(MeshFlags::MESH_TYPE_LOD);
     meshFlags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+    meshFlags.setFlag(MeshFlags::RENDER_DISABLE);
     // non-LOD mesh for gun
     loaded = engine->mstore.loadMesh("cyberpunk_pistol.glb", "Gun", meshFlags);
     MeshInfoIndex meshIndex = loaded->mainMeshes[0].meshIndex;
@@ -135,7 +139,10 @@ void Incoming::init() {
     gun->scale = vec3(0.03f, 0.03f, 0.03f);
     //gun->rot() = vec3(4.8, 6.4, 7.4);
     gun->rot = vec3(0.1, 0.1, 0.1);
+    gun->flags.setFlag(MeshFlags::RENDER_DISABLE);
     worldObject = gun;
+    mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+    engine->mstore.prepareGPUModels(gun, baseTransform);
 
     if (debugObjects) {
         WorldObject* knife = nullptr;
@@ -148,8 +155,8 @@ void Incoming::init() {
         auto box10 = engine->objectStore.addObject(GroupDebugName, "Box10", vec3(-5.57332f, 57.3f, 3.70005));
         auto box100 = engine->objectStore.addObject(GroupDebugName, "Box100", vec3(120.57332f, 57.3f, 3.70005));
     }
-    world.transformToWorld(terrain, engine->mstore);
-    mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+    engine->mstore.prepareGPUModels(terrain, baseTransform);
+    //world.transformToWorld(terrain, engine->mstore);
     engine->mstore.prepareGPUModels(terrain, baseTransform);
     auto p = hmdPositioner.getPosition();
 
@@ -162,9 +169,9 @@ void Incoming::init() {
     world.prepareUltimateHeightmap(terrain, engine->mstore);
     world.paths.init(&world, &world.ultHeightInfo);
     // switch to walking mode:
-    fpPositioner.setModeWalking();
-    hmdPositioner.setModeWalking();
-    Log("Camera set to walking mode.\n")
+    //fpPositioner.setModeWalking();
+    //hmdPositioner.setModeWalking();
+    //Log("Camera set to walking mode.\n")
 
     // skybox
     engine->textureStore.loadTexture("cube_sky.ktx2", "skyboxTexture");
@@ -258,6 +265,7 @@ void Incoming::prepareFrame(FrameResources* fr)
         applyViewProjection(lubo.view, lubo.proj, lubo2.view, lubo2.proj);
         engine->shaders.lineShader.uploadToGPU(tr, lubo, lubo2);
         engine->shaders.lineShader.clearLocalLines(tr);
+        engine->mstore.debugGraphics(tr, true, false, false, true);
         if (enableIntersectTest) {
             vector<LineDef> oneTimelines;
             oneTimelines.push_back(intersectTestLine);
