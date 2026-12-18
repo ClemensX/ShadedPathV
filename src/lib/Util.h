@@ -219,13 +219,21 @@ public:
 
     static uint64_t packBoundingBox48(const glm::vec3& min, const glm::vec3& max,
         const glm::vec3& sceneMin, const glm::vec3& sceneMax) {
+        auto quantizeBound = [](float value, float lower, float upper, bool isMin) -> uint8_t {
+            if (lower == upper) return 0;
+            const double normalized = (double(value) - lower) / (double(upper) - lower);
+            const double scaled = std::clamp(normalized, 0.0, 1.0) * 255.0;
+            // Leave an extra quantization step for floating-point dequantization error.
+            const double outward = isMin ? std::floor(scaled) - 1.0 : std::ceil(scaled) + 1.0;
+            return static_cast<uint8_t>(std::clamp(outward, 0.0, 255.0));
+        };
         uint64_t packed = 0;
-        packed |= uint64_t(quantize(min.x, sceneMin.x, sceneMax.x)) << 0;
-        packed |= uint64_t(quantize(min.y, sceneMin.y, sceneMax.y)) << 8;
-        packed |= uint64_t(quantize(min.z, sceneMin.z, sceneMax.z)) << 16;
-        packed |= uint64_t(quantize(max.x, sceneMin.x, sceneMax.x)) << 24;
-        packed |= uint64_t(quantize(max.y, sceneMin.y, sceneMax.y)) << 32;
-        packed |= uint64_t(quantize(max.z, sceneMin.z, sceneMax.z)) << 40;
+        packed |= uint64_t(quantizeBound(min.x, sceneMin.x, sceneMax.x, true)) << 0;
+        packed |= uint64_t(quantizeBound(min.y, sceneMin.y, sceneMax.y, true)) << 8;
+        packed |= uint64_t(quantizeBound(min.z, sceneMin.z, sceneMax.z, true)) << 16;
+        packed |= uint64_t(quantizeBound(max.x, sceneMin.x, sceneMax.x, false)) << 24;
+        packed |= uint64_t(quantizeBound(max.y, sceneMin.y, sceneMax.y, false)) << 32;
+        packed |= uint64_t(quantizeBound(max.z, sceneMin.z, sceneMax.z, false)) << 40;
         return packed;
     }
 
@@ -242,8 +250,10 @@ public:
         glm::vec3& outMax)
     {
         auto dequantize = [](uint8_t q, float sceneMin, float sceneMax) -> float {
+            if (q == 0) return sceneMin;
+            if (q == 255) return sceneMax;
             float normalized = q / 255.0f;
-            return sceneMin + normalized * (sceneMax - sceneMin);
+            return (1.0f - normalized) * sceneMin + normalized * sceneMax;
             };
 
         uint8_t minX = (packed >> 0) & 0xFF;

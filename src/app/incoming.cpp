@@ -156,7 +156,7 @@ void Incoming::init() {
         auto box100 = engine->objectStore.addObject(GroupDebugName, "Box100", vec3(120.57332f, 57.3f, 3.70005));
     }
     engine->mstore.prepareGPUModels(terrain, baseTransform);
-    //world.transformToWorld(terrain, engine->mstore);
+    world.transformToWorld(terrain, engine->mstore);
     engine->mstore.prepareGPUModels(terrain, baseTransform);
     auto p = hmdPositioner.getPosition();
 
@@ -169,9 +169,9 @@ void Incoming::init() {
     world.prepareUltimateHeightmap(terrain, engine->mstore);
     world.paths.init(&world, &world.ultHeightInfo);
     // switch to walking mode:
-    //fpPositioner.setModeWalking();
-    //hmdPositioner.setModeWalking();
-    //Log("Camera set to walking mode.\n")
+    fpPositioner.setModeWalking();
+    hmdPositioner.setModeWalking();
+    Log("Camera set to walking mode.\n")
 
     // skybox
     engine->textureStore.loadTexture("cube_sky.ktx2", "skyboxTexture");
@@ -265,7 +265,7 @@ void Incoming::prepareFrame(FrameResources* fr)
         applyViewProjection(lubo.view, lubo.proj, lubo2.view, lubo2.proj);
         engine->shaders.lineShader.uploadToGPU(tr, lubo, lubo2);
         engine->shaders.lineShader.clearLocalLines(tr);
-        engine->mstore.debugGraphics(tr, true, false, false, true);
+        engine->mstore.debugGraphics(tr, true, false, false, false);
         if (enableIntersectTest) {
             vector<LineDef> oneTimelines;
             oneTimelines.push_back(intersectTestLine);

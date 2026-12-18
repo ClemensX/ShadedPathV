@@ -35,6 +35,73 @@ class EngineImageConsumer : public WorkingDirectoryTest {};
 class MeshletTest : public WorkingDirectoryTest {};
 class MeshStoreTestDynamic : public WorkingDirectoryTest {};
 
+TEST(MeshletBounds, VisibleTriangleAtLeftFrustumPlane) {
+    BoundingBox objectBounds;
+    objectBounds.min = glm::vec3(-1.0f);
+    objectBounds.max = glm::vec3(1.0f);
+
+    const glm::vec3 triangle[] = {
+        { -0.001f, 0.0f, 0.5f },
+        { -0.0015f, 0.1f, 0.5f },
+        { -0.05f, 0.0f, 0.4f }
+    };
+    BoundingBox meshletBounds;
+    meshletBounds.min = glm::vec3(-0.05f, 0.0f, 0.4f);
+    meshletBounds.max = glm::vec3(-0.001f, 0.1f, 0.5f);
+
+    const uint64_t packed = Util::packBoundingBox48(meshletBounds, objectBounds);
+    BoundingBox decoded;
+    Util::unpackBoundingBox48(packed, decoded, objectBounds);
+
+    glm::mat4 mvp(1.0f);
+    mvp[3][0] = -0.998f;
+    const glm::vec4 visibleVertex = mvp * glm::vec4(triangle[0], 1.0f);
+    ASSERT_GE(visibleVertex.x, -visibleVertex.w);
+    ASSERT_LE(visibleVertex.x, visibleVertex.w);
+    ASSERT_LE(std::abs(visibleVertex.y), visibleVertex.w);
+    ASSERT_GE(visibleVertex.z, 0.0f);
+    ASSERT_LE(visibleVertex.z, visibleVertex.w);
+
+    EXPECT_GE(decoded.max.x, triangle[0].x) << "Packed meshlet bounds exclude a visible vertex";
+    // With this translation, max.x is the corner closest to the left clip plane.
+    const glm::vec4 closestCorner = mvp * glm::vec4(decoded.max.x, decoded.max.y, decoded.max.z, 1.0f);
+    EXPECT_GE(closestCorner.x, -closestCorner.w) << "The mesh shader rejects the entire visible meshlet";
+}
+
+TEST(MeshletBounds, PackedBoundsEncloseMinMaxAndFlatAxes) {
+    const glm::vec3 sceneMin(-1.0f, 4.0f, -2.0f);
+    const glm::vec3 sceneMax(1.0f, 4.0f, 2.0f);
+    const glm::vec3 min(-0.997f, 4.0f, -0.001f);
+    const glm::vec3 max(-0.001f, 4.0f, 1.997f);
+    const uint64_t packed = Util::packBoundingBox48(min, max, sceneMin, sceneMax);
+    glm::vec3 decodedMin, decodedMax;
+    Util::unpackBoundingBox48(packed, sceneMin, sceneMax, decodedMin, decodedMax);
+
+    for (int axis = 0; axis < 3; ++axis) {
+        EXPECT_LE(decodedMin[axis], min[axis]) << "axis " << axis;
+        EXPECT_GE(decodedMax[axis], max[axis]) << "axis " << axis;
+    }
+    EXPECT_EQ(decodedMin.y, 4.0f);
+    EXPECT_EQ(decodedMax.y, 4.0f);
+}
+
+TEST(MeshletBounds, DecodingPreservesEndpointsAndLargeRanges) {
+    const glm::vec3 sceneMin(-1.0e20f, -3.0e38f, 0.0f);
+    const glm::vec3 sceneMax(1.0f, 3.0e38f, 0.0f);
+    const glm::vec3 min(-1.0e20f, -1.0e38f, 0.0f);
+    const glm::vec3 max(1.0f, 1.0e38f, 0.0f);
+    const uint64_t packed = Util::packBoundingBox48(min, max, sceneMin, sceneMax);
+    glm::vec3 decodedMin, decodedMax;
+    Util::unpackBoundingBox48(packed, sceneMin, sceneMax, decodedMin, decodedMax);
+
+    for (int axis = 0; axis < 3; ++axis) {
+        EXPECT_TRUE(std::isfinite(decodedMin[axis]));
+        EXPECT_TRUE(std::isfinite(decodedMax[axis]));
+        EXPECT_LE(decodedMin[axis], min[axis]) << "axis " << axis;
+        EXPECT_GE(decodedMax[axis], max[axis]) << "axis " << axis;
+    }
+}
+
 // Shared helper function - REMOVED 'static' keyword
 void minimalEngineInitialization(ShadedPathEngine* engine, int maxMeshes, std::string assetFolderName) {
     engine->files.findAssetFolder(assetFolderName);

@@ -29,8 +29,14 @@ set(SHADER_DEPENDENCIES
   "${ShaderFolder}/pbr.vert|${ShaderFolder}/shadermaterial.glsl"
   "${ShaderFolder}/pbr.vert|${ShaderFolder}/srgbtolinear.glsl"
   "${ShaderFolder}/pbr.vert|${ShaderFolder}/tonemapping.glsl"
+  "${ShaderFolder}/pbr.vert|${ShaderFolder}/pbr_mesh_common.glsl"
+  "${ShaderFolder}/pbr.frag|${ShaderFolder}/pbr_mesh_common.glsl"
   "${ShaderFolder}/pbr.task|${ShaderFolder}/pbr_mesh_common.glsl"
-  "${ShaderFolder}/pbr.task|${ShaderFolder}/pbr_mesh_common2.glsl"
+  "${ShaderFolder}/pbr.mesh|${ShaderFolder}/pbr_mesh_common.glsl"
+  "${ShaderFolder}/pbr2.frag|${ShaderFolder}/pbr_mesh_common2.glsl"
+  "${ShaderFolder}/pbr2.task|${ShaderFolder}/pbr_mesh_common2.glsl"
+  "${ShaderFolder}/pbr2.mesh|${ShaderFolder}/pbr_mesh_common2.glsl"
+  "${ShaderFolder}/test.task|${ShaderFolder}/pbr_mesh_common2.glsl"
   "${ShaderFolder}/pbr.mesh|${ShaderFolder}/debug_colors.glsl"
 )
 

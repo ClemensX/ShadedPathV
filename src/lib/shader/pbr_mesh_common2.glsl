@@ -328,8 +328,10 @@ bool isOutsideView(BoundingBox bb, mat4 mvp) {
 // Call with the two 32-bit words that contain the 48-bit value (low, high).
 // sceneMin/sceneMax must be the same values used when packing on the CPU.
 vec3 dequantizeByte(uint q, vec3 sceneMin, vec3 sceneMax) {
+    if (q == 0u) return sceneMin;
+    if (q == 255u) return sceneMax;
     float normalized = float(q) / 255.0;
-    return sceneMin + normalized * (sceneMax - sceneMin);
+    return (1.0 - normalized) * sceneMin + normalized * sceneMax;
 }
 
 void unpackBoundingBox48_from_uvec2(uvec2 packedLowHigh, vec3 sceneMin, vec3 sceneMax, out vec3 outMin, out vec3 outMax) {
