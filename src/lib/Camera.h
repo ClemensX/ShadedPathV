@@ -75,10 +75,10 @@ public:
 	void calcMovement(Movement& mv, glm::quat orientation, glm::vec3& moveSpeed,
 		float acceleration_, float damping_, float maxSpeed_, float fastCoef_, double deltaSeconds, bool VRMode = false);
 
-    // move object to fixed position relative to camera, applying the given position and orientation deltas.
-    // final position and right/up/forward vectors are returned if non-null parameters are given for position and movement
+	// move object to fixed position relative to camera, applying the given position and orientation deltas.
+	// final position and right/up/forward vectors are returned if non-null parameters are given for position and movement
 	glm::mat4 moveObjectToCameraSpace(WorldObject* wo, const glm::vec3& deltaPos, const glm::vec3& deltaOri, glm::vec3* finalPosition = nullptr, Movement* finalMovement = nullptr);
-	glm::mat4 moveObjectToCameraSpace(SceneObject* wo, const glm::vec3& deltaPos, const glm::vec3& deltaOri, glm::vec3* finalPosition = nullptr, Movement* finalMovement = nullptr);
+	void moveObjectToCameraSpace(SceneObject* wo, const glm::vec3& deltaPos, const glm::vec3& deltaOri, glm::vec3* finalPosition = nullptr, Movement* finalMovement = nullptr);
 	Movement movement;
 };
 

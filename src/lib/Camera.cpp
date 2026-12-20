@@ -139,7 +139,7 @@ glm::mat4 CameraPositionerInterface::moveObjectToCameraSpace(WorldObject* wo, co
 	return trans * scaled * rotationMatrix;
 }
 
-glm::mat4 CameraPositionerInterface::moveObjectToCameraSpace(SceneObject* wo, const glm::vec3& deltaPos, const glm::vec3& deltaOri, vec3* finalPosition, Movement* finalMovement) {
+void CameraPositionerInterface::moveObjectToCameraSpace(SceneObject* wo, const glm::vec3& deltaPos, const glm::vec3& deltaOri, vec3* finalPosition, Movement* finalMovement) {
 	Movement mv;
 	quat ori = getOrientation();
 	calcMovementVectors(mv, ori);
@@ -154,18 +154,8 @@ glm::mat4 CameraPositionerInterface::moveObjectToCameraSpace(SceneObject* wo, co
 		finalMovement->up = mv.up;
 		finalMovement->lastFinalPosition = movement.lastFinalPosition;
 	}
-	// recalc orientation
-    wo->pos = pos;
-    wo->rot = deltaOri; // TODO: might need adaption because we are using world object rotation, not camera orientation
-
-	mat4 scaled = glm::scale(mat4(1.0f), wo->scale);
-	mat4 trans = glm::translate(glm::mat4(1.0f), pos);
-	glm::mat4 rotationX = glm::rotate(glm::mat4(1.0f), deltaOri.x, glm::vec3(1.0f, 0.0f, 0.0f));
-	glm::mat4 rotationY = glm::rotate(glm::mat4(1.0f), deltaOri.y, glm::vec3(0.0f, 1.0f, 0.0f));
-	glm::mat4 rotationZ = glm::rotate(glm::mat4(1.0f), deltaOri.z, glm::vec3(0.0f, 0.0f, 1.0f));
-
-	mat4 deltaRotation = rotationZ * rotationY * rotationX;
-	mat4 rotationMatrix = glm::mat3(mv.right, mv.up, mv.forward);
-	rotationMatrix = rotationMatrix * deltaRotation;
-	return trans * scaled * rotationMatrix; // TODO: probably don't need returned matrix
+	wo->pos = pos;
+	// Camera forward is local -Z; use a right-handed basis for the rotation.
+	quat cameraRotation = glm::quat_cast(glm::mat3(mv.right, mv.up, -mv.forward));
+	wo->rot = glm::eulerAngles(cameraRotation * glm::quat(deltaOri));
 }

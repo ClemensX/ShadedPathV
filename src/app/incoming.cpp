@@ -314,7 +314,6 @@ void Incoming::prepareFrame(FrameResources* fr)
             if (!wo->enabled()) {
                 continue;
             }
-            engine->mstore.updateMovingModelParams(wo);
             if (enableLines) {
                 //if (enableIntersectTest) {
                 //    if (wo->isLineIntersectingBoundingBox(intersectTestLine.start, intersectTestLine.end)) {
@@ -333,11 +332,11 @@ void Incoming::prepareFrame(FrameResources* fr)
             auto* positioner = getFirstPersonCameraPositioner();
             vec3 deltaPos(0.2f, -0.28f, 0.5f);
             Movement mv;
-            modeltransform = positioner->moveObjectToCameraSpace(wo, deltaPos, r, &finalGunPos, &mv);
+            positioner->moveObjectToCameraSpace(wo, deltaPos, r, &finalGunPos, &mv);
             if (activePositionerIsHMD) {
                 // should update gun independently from camera, will be fixed until we have hand position from VR
                 auto* positioner = getHMDCameraPositioner();
-                modeltransform = positioner->moveObjectToCameraSpace(wo, deltaPos, r, &finalGunPos, &mv);
+                positioner->moveObjectToCameraSpace(wo, deltaPos, r, &finalGunPos, &mv);
             }
 
             // calc shoot line
@@ -361,6 +360,7 @@ void Incoming::prepareFrame(FrameResources* fr)
                 engine->shaders.lineShader.addOneTime(oneTimelines, tr);
             }
         }
+        engine->mstore.updateMovingModelParams(wo);
         //buf->model = modeltransform;
     }
     engine->globalRendering.gpuMemory.flushBuffer(BufferType::ModelsParam);

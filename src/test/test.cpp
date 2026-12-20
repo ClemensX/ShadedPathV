@@ -35,6 +35,41 @@ class EngineImageConsumer : public WorkingDirectoryTest {};
 class MeshletTest : public WorkingDirectoryTest {};
 class MeshStoreTestDynamic : public WorkingDirectoryTest {};
 
+TEST(CameraPositioner, SceneObjectFollowsCameraOrientation) {
+    const vec3 cameraPos(2.0f, 3.0f, 4.0f);
+    CameraPositioner_FirstPerson firstPerson;
+    firstPerson.init(nullptr, cameraPos, cameraPos + vec3(1.0f, 0.4f, -1.0f), vec3(0.0f, 1.0f, 0.0f));
+
+    CameraPositioner_HMD hmd;
+    hmd.setPosition(cameraPos);
+    const quat hmdOrientation = quat(vec3(0.3f, -0.5f, 0.2f));
+    hmd.update(0, vec3(0.0f), hmdOrientation, mat4(1.0f), mat4(1.0f), mat4(1.0f));
+
+    CameraPositionerInterface* positioners[] = { &firstPerson, &hmd };
+    const quat cameraRotations[] = { conjugate(firstPerson.getOrientation()), hmdOrientation };
+    const vec3 deltaPos(0.2f, -0.3f, 0.7f);
+    const vec3 deltas[] = { vec3(0.0f), vec3(0.4f, -0.3f, 0.2f) };
+    for (int i = 0; i < 2; ++i) {
+        for (const vec3& delta : deltas) {
+            SceneObject object{};
+            vec3 finalPosition;
+            Movement movement;
+            positioners[i]->moveObjectToCameraSpace(&object, deltaPos, delta, &finalPosition, &movement);
+
+            const vec3 expectedPos = cameraPos + cameraRotations[i] * vec3(deltaPos.x, deltaPos.y, -deltaPos.z);
+            const mat3 expectedRotation = mat3_cast(cameraRotations[i] * quat(delta));
+            const mat3 actualRotation = mat3_cast(quat(object.rot));
+            for (int axis = 0; axis < 3; ++axis) {
+                EXPECT_NEAR(object.pos[axis], expectedPos[axis], 1e-5f);
+                EXPECT_NEAR(finalPosition[axis], expectedPos[axis], 1e-5f);
+                for (int row = 0; row < 3; ++row) {
+                    EXPECT_NEAR(actualRotation[axis][row], expectedRotation[axis][row], 1e-5f);
+                }
+            }
+        }
+    }
+}
+
 TEST(MeshletBounds, VisibleTriangleAtLeftFrustumPlane) {
     BoundingBox objectBounds;
     objectBounds.min = glm::vec3(-1.0f);
