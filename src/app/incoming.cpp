@@ -16,7 +16,7 @@ void Incoming::run(ContinuationInfo* cont)
         initCamera(camStart, vec3(0.0f, 50.0f, -100.0f), vec3(0.0f, 1.0f, 0.0f));
         setMaxSpeed(15.0f);
         Movement mv;
-        mv.walkSpeedMS *= 100; // get really fast walking speed for debug
+        //mv.walkSpeedMS *= 100; // get really fast walking speed for debug
         camera->resetSpeed(mv);
 
         if (enableIntersectTest) {
@@ -129,19 +129,21 @@ void Incoming::init() {
     meshFlags = MeshFlagsCollection(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER);
     //meshFlags.setFlag(MeshFlags::MESH_TYPE_LOD);
     meshFlags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
-    meshFlags.setFlag(MeshFlags::RENDER_DISABLE);
+    //meshFlags.setFlag(MeshFlags::RENDER_DISABLE);
     // non-LOD mesh for gun
     loaded = engine->mstore.loadMesh("cyberpunk_pistol.glb", "Gun", meshFlags);
     MeshInfoIndex meshIndex = loaded->mainMeshes[0].meshIndex;
     gun = engine->mstore.addObject(meshIndex, vec3(4.97f, 57.39f, -3.9), meshFlags);
 
     //gun = engine->objectStore.addObject(GroupGunName, "Gun", vec3(4.97f, 57.39f, -3.9));
-    gun->scale = vec3(0.03f, 0.03f, 0.03f);
-    //gun->rot() = vec3(4.8, 6.4, 7.4);
-    gun->rot = vec3(0.1, 0.1, 0.1);
-    gun->flags.setFlag(MeshFlags::RENDER_DISABLE);
+    //gun->scale = vec3(0.03f, 0.03f, 0.03f);
+    gun->rot = vec3(4.8, 6.4, 7.4);
+    gun->scale = vec3(4.03f);
+    //gun->rot = vec3(0.1, 0.1, 0.1);
+    //gun->flags.setFlag(MeshFlags::RENDER_DISABLE);
     worldObject = gun;
     mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+    engine->mstore.updateMovingModelParams(gun);
     engine->mstore.prepareGPUModels(gun, baseTransform);
 
     if (debugObjects) {
@@ -197,6 +199,10 @@ void Incoming::init() {
     engine->shaders.pbrShader.setFrameParam(frameParam, 0);
     engine->shaders.pbrShader.initialUpload(true);
     if (enableLines) {
+        // debug lines
+        vector<LineDef> lines;
+        engine->shaders.lineShader.addCross(lines, gun->pos, vec4(1.0f, 1.0f, 0.0f, 1.0f));
+        engine->shaders.lineShader.addFixedGlobalLines(lines);
         // Grid with 100m squares, floor on -10m, ceiling on 372m
         Grid* grid = world.createWorldGrid(100.0f, 0.0f);
         engine->shaders.lineShader.addFixedGlobalLines(grid->lines);
@@ -293,50 +299,37 @@ void Incoming::prepareFrame(FrameResources* fr)
     // change individual objects position:
     vector<LineDef> boundingBoxes;
     vec3 finalGunPos(1000, 1000, 1000);
-    for (auto& wo : engine->objectStore.getSortedList()) {
-        PBRShader::DynamicModelUBO* buf = engine->shaders.pbrShader.getAccessToModel(tr, wo->objectNum);
+    size_t objectCount = engine->mstore.getMovingSceneObjectCount();
+    for (int movingObjectIndex = 0; movingObjectIndex < objectCount; ++movingObjectIndex) {
+        SceneObject* wo = engine->mstore.getMovingSceneObject(movingObjectIndex);
         mat4 modeltransform;
-        if (wo->userGroupId == GroupTerrain) {
+        if (false /*wo->userGroupId == GroupTerrain*/) {
             //terrain
-            modeltransform = glm::translate(glm::mat4(1.0f), glm::vec3(-0.1f, 0.0f, 0.0f));
-            uiVerticesTotal = wo->mesh->vertices.size();
-            uiVerticesSqrt = (unsigned long)sqrt(uiVerticesTotal);
-            // transform from gltf:
-            modeltransform = wo->mesh->baseTransform;
-
+            //modeltransform = glm::translate(glm::mat4(1.0f), glm::vec3(-0.1f, 0.0f, 0.0f));
+            //uiVerticesTotal = wo->mesh->vertices.size();
+            //uiVerticesSqrt = (unsigned long)sqrt(uiVerticesTotal);
+            //// transform from gltf:
+            //modeltransform = wo->mesh->baseTransform;
         } else {
-            if (!wo->enabled) {
-                buf->disableRendering();
+            if (!wo->enabled()) {
+                continue;
             }
-            // all other objects
-            auto pos = wo->pos();
-            auto rot = wo->rot();
-            auto scale = wo->scale();
-            glm::mat4 rotationX = glm::rotate(glm::mat4(1.0f), rot.x, glm::vec3(1.0f, 0.0f, 0.0f));
-            glm::mat4 rotationY = glm::rotate(glm::mat4(1.0f), rot.y, glm::vec3(0.0f, 1.0f, 0.0f));
-            glm::mat4 rotationZ = glm::rotate(glm::mat4(1.0f), rot.z, glm::vec3(0.0f, 0.0f, 1.0f));
-
-            glm::mat4 rotationMatrix = rotationZ * rotationY * rotationX;
-            glm::mat4 trans = glm::translate(glm::mat4(1.0f), glm::vec3(pos.x, pos.y, pos.z));
-            glm::mat4 scaled = glm::scale(mat4(1.0f), scale);
-            modeltransform =  trans * scaled * rotationMatrix;
-            Error("handle next line correctly :-)");
-            //wo->calculateBoundingBoxWorld(modeltransform);
+            engine->mstore.updateMovingModelParams(wo);
             if (enableLines) {
-                if (enableIntersectTest) {
-                    if (wo->isLineIntersectingBoundingBox(intersectTestLine.start, intersectTestLine.end)) {
-                        Log("Line intersects bounding box of " << wo->mesh->id << endl);
-                        wo->drawBoundingBox(boundingBoxes, modeltransform, Colors::Red);
-                    }
-                } else {
-                    if (wo->enableDebugGraphics) {
-                        wo->drawBoundingBox(boundingBoxes, modeltransform, Colors::Red);
-                    }
-                }
+                //if (enableIntersectTest) {
+                //    if (wo->isLineIntersectingBoundingBox(intersectTestLine.start, intersectTestLine.end)) {
+                //        Log("Line intersects bounding box of " << wo->mesh->id << endl);
+                //        wo->drawBoundingBox(boundingBoxes, modeltransform, Colors::Red);
+                //    }
+                //} else {
+                //    if (wo->enableDebugGraphics) {
+                //        wo->drawBoundingBox(boundingBoxes, modeltransform, Colors::Red);
+                //    }
+                //}
             }
         }
         // move gun to fixed position in camera space
-        if (wo->userGroupId == GroupGun && holdWeapon) {
+        if (wo == gun && holdWeapon) {
             auto* positioner = getFirstPersonCameraPositioner();
             vec3 deltaPos(0.2f, -0.28f, 0.5f);
             Movement mv;
@@ -368,8 +361,9 @@ void Incoming::prepareFrame(FrameResources* fr)
                 engine->shaders.lineShader.addOneTime(oneTimelines, tr);
             }
         }
-        buf->model = modeltransform;
+        //buf->model = modeltransform;
     }
+    engine->globalRendering.gpuMemory.flushBuffer(BufferType::ModelsParam);
     if (enableLines) {
         engine->shaders.lineShader.addOneTime(boundingBoxes, tr);
         engine->shaders.lineShader.prepareAddLines(tr);

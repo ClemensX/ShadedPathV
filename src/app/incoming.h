@@ -67,7 +67,7 @@ private:
     const char* GroupGunName = "GroupGun";
     const char* GroupTerrainName = "GroupTerrain";
     const char* GroupDebugName = "GroupDebug";
-    bool enableLines = true;
+    bool enableLines = false;
     bool enableUI = true;
     bool shouldStopEngine = false;
 };

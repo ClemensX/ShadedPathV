@@ -147,6 +147,9 @@ struct SceneObject {
 	bool playing; // true == current cue is actually running
 	SoundDef* soundDef = nullptr;
 	int maxListeningDistance; // disable sound if farther away than this
+    bool enabled() const {
+        return !flags.hasFlag(MeshFlags::RENDER_DISABLE);
+    }
 };
 
 struct GPUMaterial {

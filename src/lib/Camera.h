@@ -78,6 +78,7 @@ public:
     // move object to fixed position relative to camera, applying the given position and orientation deltas.
     // final position and right/up/forward vectors are returned if non-null parameters are given for position and movement
 	glm::mat4 moveObjectToCameraSpace(WorldObject* wo, const glm::vec3& deltaPos, const glm::vec3& deltaOri, glm::vec3* finalPosition = nullptr, Movement* finalMovement = nullptr);
+	glm::mat4 moveObjectToCameraSpace(SceneObject* wo, const glm::vec3& deltaPos, const glm::vec3& deltaOri, glm::vec3* finalPosition = nullptr, Movement* finalMovement = nullptr);
 	Movement movement;
 };
 
