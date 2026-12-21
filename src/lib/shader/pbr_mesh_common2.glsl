@@ -53,7 +53,7 @@ struct GPUModel {
 	uint flags;
 	uint meshNumber; // link to MeshInfo
 	int material_lod_category;
-	uint materialIndex; // index into global material array
+	uint unused0; // leftover from MaterialIndex, maybe use for something else later
     uint next; // next model in linked list (-1 == no next model)
 	//BoundingBox boundingBox;
 };
@@ -64,7 +64,7 @@ struct GPUModelParam {
     vec3 rot;
 	float pad1;
     vec3 scale;
-	float pad2;
+	uint flags;
 };
 
 struct GPUMaterial {
@@ -400,8 +400,8 @@ void printVertex( PBRVertex v) {
 void verifyModel(uint index) {
     debugPrintfEXT("verify model %u:\n", index);
     GPUModel model = gpuModels.model[index];
-    debugPrintfEXT("GPUModel: flags %u meshNumber %u material_lod_category %u materialIndex %u\n",
-        model.flags, model.meshNumber, model.material_lod_category, model.materialIndex);
+    debugPrintfEXT("GPUModel: flags %u meshNumber %u material_lod_category %u\n",
+        model.flags, model.meshNumber, model.material_lod_category);
     debugPrintfEXT("   transform: %f %f %f %f\n", model.model[0][0], model.model[0][1], model.model[0][2], model.model[0][3]);
     debugPrintfEXT("   transform: %f %f %f %f\n", model.model[1][0], model.model[1][1], model.model[1][2], model.model[1][3]);
     debugPrintfEXT("   transform: %f %f %f %f\n", model.model[2][0], model.model[2][1], model.model[2][2], model.model[2][3]);

@@ -122,14 +122,14 @@ void GPUMemory::flushBuffer(BufferType type)
         if (engine->isRenderingPhase() && type != BufferType::ModelsParam) {
             Log("WARNING: Flushed buffer " << getBufferTypeName(type) << " from staging to device buffer during rendering phase" << endl);
         }
-        if (type == BufferType::ModelsParam && false) {
+        if (type == BufferType::ModelsParam && true) {
             Log("INFO: Flushed ModelsParam buffer, current element count: " << state->currentElementCount << endl);
             for (uint32_t i = 0; i < state->currentElementCount; ++i) {
                 const GPUModelParam* param = getElementAddress<GPUModelParam>(BufferType::ModelsParam, i);
                 // log pos rot and scale of each model param
                 Log("INFO: ModelsParam[" << i << "]: pos=" << param->pos.x << "," << param->pos.y << "," << param->pos.z
                     << ", rot=" << param->rot.x << "," << param->rot.y << "," << param->rot.z
-                    << ", scale=" << param->scale.x << "," << param->scale.y << "," << param->scale.z << endl);
+                    << ", scale=" << param->scale.x << "," << param->scale.y << "," << param->scale.z << ", flags=" << param->flags << endl);
             }
         }
         if (type == BufferType::ModelsMoving) {
@@ -140,7 +140,6 @@ void GPUMemory::flushBuffer(BufferType type)
                 Log("INFO: ModelsMoving[" << i << "]: flags=" << model->flags
                     << ", meshNumber=" << model->meshNumber.raw()
                     << ", material_lod_category=" << model->material_lod_category
-                    << ", materialIndex=" << model->materialIndex.raw()
                     << ", next=" << model->next.raw()
                     << endl);
             }

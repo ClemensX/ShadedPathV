@@ -5,6 +5,32 @@
 using namespace std;
 using namespace glm;
 
+namespace {
+
+bool intersectsSegmentBoundingBox(const glm::vec3& start, const glm::vec3& end, const BoundingBox& box)
+{
+    const glm::vec3 direction = end - start;
+    float tMin = 0.0f;
+    float tMax = 1.0f;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (std::abs(direction[axis]) < 1e-6f) {
+            if (start[axis] < box.min[axis] || start[axis] > box.max[axis]) {
+                return false;
+            }
+            continue;
+        }
+        float t1 = (box.min[axis] - start[axis]) / direction[axis];
+        float t2 = (box.max[axis] - start[axis]) / direction[axis];
+        if (t1 > t2) std::swap(t1, t2);
+        tMin = std::max(tMin, t1);
+        tMax = std::min(tMax, t2);
+        if (tMin > tMax) return false;
+    }
+    return true;
+}
+
+}
+
 void Incoming::run(ContinuationInfo* cont)
 {
     Log("Incoming started" << endl);
@@ -16,7 +42,7 @@ void Incoming::run(ContinuationInfo* cont)
         initCamera(camStart, vec3(0.0f, 50.0f, -100.0f), vec3(0.0f, 1.0f, 0.0f));
         setMaxSpeed(15.0f);
         Movement mv;
-        //mv.walkSpeedMS *= 100; // get really fast walking speed for debug
+        mv.walkSpeedMS *= 100; // get really fast walking speed for debug
         camera->resetSpeed(mv);
 
         if (enableIntersectTest) {
@@ -51,17 +77,24 @@ void Incoming::run(ContinuationInfo* cont)
     Log("incoming ended" << endl);
 }
 
-void Incoming::addRandomRock(RockInfo ri, std::vector<WorldObject*>& rockList)
+void Incoming::addRandomRock(RockInfo ri, std::vector<SceneObject*>& rockList)
 {
+    MeshFile* rockMeshFile = engine->mstore.getMeshFileByID("Rocks");
+
     // Generate a random number between 0 and 9
     int randomValue = rand() % 10;
-    string rockName = "Rocks." + to_string(randomValue);
+    MeshInfoIndex rockMeshIndex = rockMeshFile->mainMeshes[randomValue].meshIndex;
 
-    WorldObject* rock = engine->objectStore.addObject(GroupRocksName, rockName, ri.pos);
+    MeshFlagsCollection meshFlags = MeshFlagsCollection(MeshFlags::RENDER_TYPE_MOVING);
+    SceneObject* rock = engine->mstore.addObject(rockMeshIndex, ri.pos, meshFlags);
+    rock->scale = ri.scale;
+    mat4 baseTransform(1.0f);
+    engine->mstore.updateMovingModelParams(rock);
+    engine->mstore.prepareGPUModels(rock, baseTransform);
     rockList.push_back(rock);
 }
 
-void Incoming::addRandomRockFormations(RockWave waveName, std::vector<WorldObject*>& rockList)
+void Incoming::addRandomRockFormations(RockWave waveName, std::vector<SceneObject*>& rockList)
 {
     // define start pos, then add rocks to left, right and on top
     vec3 pos(0.0f, 70.0f, -80.0);
@@ -72,8 +105,8 @@ void Incoming::addRandomRockFormations(RockWave waveName, std::vector<WorldObjec
     // Seed the random number generator
     std::srand(314); // any value will do - but we want to have same rand every time for consistent graphics
 
-    WorldObject* rock;
     RockInfo ri;
+    ri.scale = vec3(100.0f);
     int factorX, factorY, factorZ;
     if (waveName == RockWave::Cube) {
         // do 5x5x5 cube of rocks
@@ -91,7 +124,7 @@ void Incoming::addRandomRockFormations(RockWave waveName, std::vector<WorldObjec
 
 void Incoming::init() {
     engine->sound.init();
-    bool debugObjects = false; // false to disable all helper objects
+    bool debugObjects = true; // false to disable all helper objects
     float aspectRatio = engine->getAspect();
 
     // 2 square km world size
@@ -99,31 +132,38 @@ void Incoming::init() {
     world.setWorldSize(1024.0f, 382.0f, 1024.0f);
     engine->setWorld(&world);
 
+    origin.pos = vec3(4.97f, 57.39f, -3.9);
+    origin.rot = vec3(0.0f);
+    origin.scale = vec3(1.0f);
+
+
     MeshFlagsCollection meshFlags = MeshFlagsCollection(MeshFlags::MESH_TYPE_NO_TEXTURES);
     //meshFlags.setFlag(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER);
     MeshFile* loaded = engine->mstore.loadMesh("incoming/valley_Mesh_0.5.glb", "WorldBaseTerrain", meshFlags);
     assert(loaded->allMeshes.size() == 1);
     MeshInfoIndex terrainMeshIndex = loaded->allMeshes[0].meshIndex;
-    //engine->meshStore.loadMesh("desert_cmp.glb", "WorldBaseTerrain", meshFlags);
-    //engine->meshStore.loadMesh("desert3_cmp.glb", "WorldBaseTerrain");
+    MeshInfoIndex knifeMeshIndex = MeshInfoIndex::invalid();
+    MeshInfoIndex bottleMeshIndex = MeshInfoIndex::invalid();
+    MeshInfoIndex box1MeshIndex = MeshInfoIndex::invalid();
+    MeshInfoIndex box10MeshIndex = MeshInfoIndex::invalid();
+    MeshInfoIndex box100MeshIndex = MeshInfoIndex::invalid();
+    MeshFlagsCollection debugMeshFlags = MeshFlagsCollection(MeshFlags::RENDER_TYPE_MOVING);
     if (debugObjects) {
-        engine->objectStore.createGroup(GroupDebugName, GroupDebug);
-        engine->meshStore.loadMesh("small_knife_dagger2/scene.gltf", "Knife");
-        engine->meshStore.loadMesh("box1_cmp.glb", "Box1");
-        engine->meshStore.loadMesh("box10_cmp.glb", "Box10");
-        engine->meshStore.loadMesh("box100_cmp.glb", "Box100");
-        engine->meshStore.loadMesh("WaterBottle_cmp.glb", "WaterBottle");
+        knifeMeshIndex = engine->mstore.loadMesh("small_knife_dagger2/scene.gltf", "Knife", debugMeshFlags)->mainMeshes[0].meshIndex;
+        box1MeshIndex = engine->mstore.loadMesh("box1_cmp.glb", "Box1", debugMeshFlags)->mainMeshes[0].meshIndex;
+        box10MeshIndex = engine->mstore.loadMesh("box10_cmp.glb", "Box10", debugMeshFlags)->mainMeshes[0].meshIndex;
+        box100MeshIndex = engine->mstore.loadMesh("box100_cmp.glb", "Box100", debugMeshFlags)->mainMeshes[0].meshIndex;
+        bottleMeshIndex = engine->mstore.loadMesh("WaterBottle_cmp.glb", "WaterBottle", debugMeshFlags)->mainMeshes[0].meshIndex;
     }
 
     // terrain (has to be first object in world)
     SceneObject* terrain = engine->mstore.addObject(terrainMeshIndex, glm::vec3(0.3f, 0.0f, 0.0f), meshFlags);
 
-    //auto terrain = engine->objectStore.addObject(GroupTerrainName, "WorldBaseTerrain", vec3(0.3f, 0.0f, 0.0f));
-
     // rocks
-    //engine->objectStore.createGroup(GroupRocksName, GroupRocks);
-    //engine->meshStore.loadMesh("rocks_multi_cmp.glb", "Rocks");
-    //addRandomRockFormations(RockWave::Cube, rockObjects);
+    meshFlags = MeshFlagsCollection(MeshFlags::RENDER_TYPE_MOVING);
+    MeshFile* rockMeshFile = engine->mstore.loadMesh("rocks_multi_cmp.glb", "Rocks", meshFlags);
+    assert(rockMeshFile->mainMeshes.size() == 10);
+    addRandomRockFormations(RockWave::Cube, rockObjects);
 
     // weapon
     meshFlags = MeshFlagsCollection(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER);
@@ -133,13 +173,10 @@ void Incoming::init() {
     // non-LOD mesh for gun
     loaded = engine->mstore.loadMesh("cyberpunk_pistol.glb", "Gun", meshFlags);
     MeshInfoIndex meshIndex = loaded->mainMeshes[0].meshIndex;
-    gun = engine->mstore.addObject(meshIndex, vec3(4.97f, 57.39f, -3.9), meshFlags);
-
-    //gun = engine->objectStore.addObject(GroupGunName, "Gun", vec3(4.97f, 57.39f, -3.9));
-    //gun->scale = vec3(0.03f, 0.03f, 0.03f);
-    gun->rot = vec3(4.8, 6.4, 7.4);
-    gun->scale = vec3(4.03f);
-    //gun->rot = vec3(0.1, 0.1, 0.1);
+    vec3 gunPos = origin.pos + vec3(-0.5899999737739563f, 0.25f, 0.029999999329447746f);
+    gun = engine->mstore.addObject(meshIndex, gunPos, meshFlags);
+    gun->rot = origin.rot + vec3(-1.5099999904632568f, 0.0f, -4.96999979019165f);
+    gun->scale = vec3(origin.scale.x * 4.03f);
     //gun->flags.setFlag(MeshFlags::RENDER_DISABLE);
     worldObject = gun;
     mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
@@ -147,15 +184,29 @@ void Incoming::init() {
     engine->mstore.prepareGPUModels(gun, baseTransform);
 
     if (debugObjects) {
-        WorldObject* knife = nullptr;
-        knife = engine->objectStore.addObject(GroupDebugName, "Knife", vec3(5.47332f, 58.312f, 3.9));
-        knife->rot().x = 3.14159f / 2;
-        knife->rot().y = -3.14159f / 4;
-        auto bottle = engine->objectStore.addObject(GroupDebugName, "WaterBottle", vec3(5.77332f, 58.43f, 3.6));
-        bottle->mesh->logInfo();
-        auto box1 = engine->objectStore.addObject(GroupDebugName, "Box1", vec3(5.57332f, 57.3f, 3.70005));
-        auto box10 = engine->objectStore.addObject(GroupDebugName, "Box10", vec3(-5.57332f, 57.3f, 3.70005));
-        auto box100 = engine->objectStore.addObject(GroupDebugName, "Box100", vec3(120.57332f, 57.3f, 3.70005));
+        mat4 debugBaseTransform(1.0f);
+        auto addDebugObject = [&](MeshInfoIndex meshIndex, SceneObject& rel) {
+            SceneObject* object = engine->mstore.addObject(meshIndex, origin.pos + rel.pos, debugMeshFlags);
+            object->rot = origin.rot + rel.rot;
+            object->scale = origin.scale * rel.scale;
+            engine->mstore.updateMovingModelParams(object);
+            engine->mstore.prepareGPUModels(object, debugBaseTransform);
+            return object;
+        };
+        SceneObject rel;
+        rel.scale = vec3(1.0f);
+        rel.pos = vec3(-0.30000001192092896f, 1.0099999904632568f, 0.30000001192092896f);
+        rel.rot = vec3(-0.949999988079071f, -0.07999999821186066f, -0.019999999552965164f);
+        addDebugObject(knifeMeshIndex, rel);
+        rel.pos = vec3(0.23999999463558197f, 1.1299999952316284f, -0.1599999964237213f);
+        rel.rot = vec3(0.0f);
+        addDebugObject(bottleMeshIndex, rel);
+        rel.pos = vec3(0.0f);
+        addDebugObject(box1MeshIndex, rel);
+        rel.pos = vec3(-15.57332f, 0.0f, 3.70005f);
+        addDebugObject(box10MeshIndex, rel);
+        rel.pos = vec3(120.57332f, 0.0f, 3.70005f);
+        addDebugObject(box100MeshIndex, rel);
     }
     engine->mstore.prepareGPUModels(terrain, baseTransform);
     world.transformToWorld(terrain, engine->mstore);
@@ -302,30 +353,8 @@ void Incoming::prepareFrame(FrameResources* fr)
     size_t objectCount = engine->mstore.getMovingSceneObjectCount();
     for (int movingObjectIndex = 0; movingObjectIndex < objectCount; ++movingObjectIndex) {
         SceneObject* wo = engine->mstore.getMovingSceneObject(movingObjectIndex);
-        mat4 modeltransform;
-        if (false /*wo->userGroupId == GroupTerrain*/) {
-            //terrain
-            //modeltransform = glm::translate(glm::mat4(1.0f), glm::vec3(-0.1f, 0.0f, 0.0f));
-            //uiVerticesTotal = wo->mesh->vertices.size();
-            //uiVerticesSqrt = (unsigned long)sqrt(uiVerticesTotal);
-            //// transform from gltf:
-            //modeltransform = wo->mesh->baseTransform;
-        } else {
-            if (!wo->enabled()) {
-                continue;
-            }
-            if (enableLines) {
-                //if (enableIntersectTest) {
-                //    if (wo->isLineIntersectingBoundingBox(intersectTestLine.start, intersectTestLine.end)) {
-                //        Log("Line intersects bounding box of " << wo->mesh->id << endl);
-                //        wo->drawBoundingBox(boundingBoxes, modeltransform, Colors::Red);
-                //    }
-                //} else {
-                //    if (wo->enableDebugGraphics) {
-                //        wo->drawBoundingBox(boundingBoxes, modeltransform, Colors::Red);
-                //    }
-                //}
-            }
+        if (!wo->enabled()) {
+            continue;
         }
         // move gun to fixed position in camera space
         if (wo == gun && holdWeapon) {
@@ -387,21 +416,35 @@ void Incoming::prepareFrame(FrameResources* fr)
         if (game.isGamePhase(PhasePhase1)) {
             //Log("Shot weapon" << endl);
             engine->sound.playSound("SHOOT_GUN", SoundCategory::EFFECT, 300.0f);
-            WorldObject* nearestShotObject = nullptr;
+            SceneObject* nearestShotObject = nullptr;
             float lastDistance = 100000.0f;
-            for (auto& wo : rockObjects) {
-                if (wo-> enabled && wo->isLineIntersectingBoundingBox(shootLine.start, shootLine.end)) {
-                    float distGunRock = wo->distanceTo(finalGunPos);
-                    if ( distGunRock < lastDistance) {
+            for (SceneObject* rock : rockObjects) {
+                if (!rock->enabled()) continue;
+                BoundingBox box;
+                engine->mstore.getBoundingBoxWorld(rock, box);
+                if (intersectsSegmentBoundingBox(shootLine.start, shootLine.end, box)) {
+                    float distGunRock = length(rock->pos - finalGunPos);
+                    if (distGunRock < lastDistance) {
                         lastDistance = distGunRock;
-                        nearestShotObject = wo;
+                        nearestShotObject = rock;
                     }
                 }
             }
             if (nearestShotObject != nullptr) {
-                //Log("rock destroyed " << wo->mesh->id << endl);
-                //wo->drawBoundingBox(boundingBoxes, modeltransform, Colors::Red);
-                nearestShotObject->enabled = false;
+                nearestShotObject->flags.setFlag(MeshFlags::RENDER_DISABLE);
+                mat4 baseTransform(1.0f);
+                engine->mstore.updateMovingModelParams(nearestShotObject);
+                Log("Disabling: " << nearestShotObject->index.raw() << endl);
+                //engine->mstore.prepareGPUModels(nearestShotObject, baseTransform);
+                //ModelIndex modelIndex = nearestShotObject->index;
+                //while (modelIndex.isValid()) {
+                //    GPUModel* model = engine->mstore.getGPUModel(nearestShotObject, modelIndex);
+                //    ModelIndex nextModelIndex = model->next;
+                //    engine->globalRendering.gpuMemory.updateElement(BufferType::Models, *model, modelIndex.raw());
+                //    modelIndex = nextModelIndex;
+                //}
+                //engine->globalRendering.gpuMemory.flushBuffer(BufferType::Models);
+                engine->globalRendering.gpuMemory.flushBuffer(BufferType::ModelsParam);
             }
         }
     }

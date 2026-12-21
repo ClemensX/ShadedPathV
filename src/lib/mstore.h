@@ -211,4 +211,22 @@ private:
         bool drawBoundingBox, bool drawVertices, bool drawNormals, bool drawMeshletBoundingBoxes,
         glm::vec4 colorVertices, glm::vec4 colorNormal, glm::vec4 colorBoxes,
         float normalLineLength);
+
+    static uint32_t meshFlagsToShaderFlags(MeshFlagsCollection flags) {
+        uint32_t shaderFlags = 0;
+        if (flags.hasFlag(MeshFlags::MESH_TYPE_NO_TEXTURES)) {
+            shaderFlags |= PBRShader::MODEL_RENDER_FLAG_USE_VERTEX_COLORS; // no textures, use vertex colors
+        }
+        if (flags.hasFlag(MeshFlags::MESHLET_DEBUG_COLORS)) {
+            shaderFlags |= PBRShader::MODEL_RENDER_FLAG_USE_VERTEX_COLORS; // no textures, use vertex colors
+        }
+        if (flags.hasFlag(MeshFlags::RENDER_DISABLE)) {
+            shaderFlags |= PBRShader::MODEL_RENDER_FLAG_DISABLE;
+        }
+        if (flags.hasFlag(MeshFlags::MESH_TYPE_LOD)) {
+            shaderFlags |= PBRShader::MODEL_RENDER_FLAG_GPU_LOD;
+        }
+        return shaderFlags;
+    }
+
 };

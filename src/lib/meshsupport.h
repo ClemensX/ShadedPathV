@@ -115,7 +115,7 @@ struct GPUModel {
     uint32_t flags; // MODEL_RENDER_FLAG_* , see pbrShader.h
 	MeshInfoIndex meshNumber; // link to MeshInfo
 	int material_lod_category = LOD_CATEGORY_UNUSED;
-    MaterialIndex materialIndex; // index into global material array TODO: seems unused, remove this field
+    uint32_t unused0; // leftover from MaterialIndex, maybe use for something else later
     ModelIndex next = ModelIndex::invalid(); // next primitive (== -1 on GPU side)
 	float pad0;
 	float pad1;
@@ -130,7 +130,7 @@ struct GPUModelParam {
     glm::vec3 rot;
 	float pad1;
     glm::vec3 scale;
-	float pad2;
+	uint32_t flags = 42;
 };
 
 // structure for CPU-side representation of objects, not transferred to GPU

@@ -9,7 +9,6 @@ public:
         glm::vec3 pos;
         glm::vec3 scale;
         glm::vec3 rot;
-        std::string subName; // e.g. 'Rocks.3'
     };
 
     void run(ContinuationInfo* cont) override;
@@ -27,11 +26,12 @@ public:
     bool shouldClose() override;
     void handleInput(InputState& inputState) override;
     void buildCustomUI() override;
-    void addRandomRockFormations(RockWave waveName, std::vector<WorldObject*>& rockList);
-    void addRandomRock(RockInfo ri, std::vector<WorldObject*>& rockList);
+    void addRandomRockFormations(RockWave waveName, std::vector<SceneObject*>& rockList);
+    void addRandomRock(RockInfo ri, std::vector<SceneObject*>& rockList);
 
 private:
     void updatePerFrame(ThreadResources& tr);
+    SceneObject origin; // fake base object for placing all scene object relative to it
     SceneObject* worldObject = nullptr;
     SceneObject* gun = nullptr;
     bool holdWeapon = false;
@@ -47,7 +47,7 @@ private:
     bool intersectTestModifyStartPoint = false;
     LineDef intersectTestLine;
     LineDef shootLine;
-    std::vector<WorldObject*> rockObjects;
+    std::vector<SceneObject*> rockObjects;
 
     // game phases:
     static const int PhaseIntro = 0;
@@ -58,15 +58,6 @@ private:
     static const int PhaseEnd = 5;
     static const int PhaseEndTitles = 6;
 
-    // object groups:
-    static const int GroupRocks = 0;
-    static const int GroupGun = 1;
-    static const int GroupTerrain = 2;
-    static const int GroupDebug = 3;
-    const char* GroupRocksName = "GroupRocks";
-    const char* GroupGunName = "GroupGun";
-    const char* GroupTerrainName = "GroupTerrain";
-    const char* GroupDebugName = "GroupDebug";
     bool enableLines = false;
     bool enableUI = true;
     bool shouldStopEngine = false;

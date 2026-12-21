@@ -696,6 +696,7 @@ void MStore::updateMovingModelParams(SceneObject* so)
         modelParam->pos = so->pos;
 		modelParam->rot = so->rot;
 		modelParam->scale = so->scale;
+        modelParam->flags = meshFlagsToShaderFlags(so->flags);
 		engine->globalRendering.gpuMemory.updateElement(BufferType::ModelsParam, *modelParam, modelIndex.raw());
 		modelIndex = model->next;
 	}
@@ -1344,20 +1345,7 @@ void MStore::prepareGPUModels(SceneObject* obj, glm::mat4& baseTransform)
 	while (mi.isValid()) {
 		GPUModel* gpuModel = getGPUModel(obj, mi);
         gpuModel->model = modelMatrix;
-        //gpuModel->model[0][0] = 42.0f; // debug value to check if model matrix is set correctly
-		// convert flags to GPUModel.flags:
-		if (obj->flags.hasFlag(MeshFlags::MESH_TYPE_NO_TEXTURES)) {
-			gpuModel->flags |= PBRShader::MODEL_RENDER_FLAG_USE_VERTEX_COLORS; // no textures, use vertex colors
-		}
-		if (obj->flags.hasFlag(MeshFlags::MESHLET_DEBUG_COLORS)) {
-			gpuModel->flags |= PBRShader::MODEL_RENDER_FLAG_USE_VERTEX_COLORS; // no textures, use vertex colors
-		}
-		if (obj->flags.hasFlag(MeshFlags::RENDER_DISABLE)) {
-			gpuModel->flags |= PBRShader::MODEL_RENDER_FLAG_DISABLE;
-		}
-		if (obj->flags.hasFlag(MeshFlags::MESH_TYPE_LOD)) {
-			gpuModel->flags |= PBRShader::MODEL_RENDER_FLAG_GPU_LOD;
-		}
+		gpuModel->flags = meshFlagsToShaderFlags(obj->flags);
 		mi = gpuModel->next;
 	}
 }
