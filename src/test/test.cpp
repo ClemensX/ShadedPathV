@@ -1,6 +1,7 @@
 
 #include "mainheader.h"
 #include "test.h"
+#include "../app/IncomingIntersection.h"
 //#include <gtest/gtest.h>
 
 
@@ -34,6 +35,20 @@ class EngineTest : public WorkingDirectoryTest {};
 class EngineImageConsumer : public WorkingDirectoryTest {};
 class MeshletTest : public WorkingDirectoryTest {};
 class MeshStoreTestDynamic : public WorkingDirectoryTest {};
+
+TEST(IncomingIntersection, SegmentBoundsAndEntry) {
+    BoundingBox box;
+    box.min = vec3(-1.0f);
+    box.max = vec3(1.0f);
+    auto entry = incomingSegmentBoxEntry(vec3(-2.0f, 0.0f, 0.0f), vec3(2.0f, 0.0f, 0.0f), box);
+    ASSERT_TRUE(entry);
+    EXPECT_FLOAT_EQ(*entry, 0.25f);
+    entry = incomingSegmentBoxEntry(vec3(0.0f), vec3(2.0f, 0.0f, 0.0f), box);
+    ASSERT_TRUE(entry);
+    EXPECT_FLOAT_EQ(*entry, 0.0f);
+    EXPECT_FALSE(incomingSegmentBoxEntry(vec3(-2.0f, 2.0f, 0.0f), vec3(2.0f, 2.0f, 0.0f), box));
+    EXPECT_FALSE(incomingSegmentBoxEntry(vec3(-3.0f, 0.0f, 0.0f), vec3(-2.0f, 0.0f, 0.0f), box));
+}
 
 TEST(CameraPositioner, SceneObjectFollowsCameraOrientation) {
     const vec3 cameraPos(2.0f, 3.0f, 4.0f);

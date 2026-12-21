@@ -3,6 +3,7 @@
 #include "test.h"
 #include "TextureAnalyzer.h"
 #include "../app/LODEditorObjectSelection.h"
+#include "../app/IncomingIntersection.h"
 //#include <gtest/gtest.h>
 
 
@@ -63,6 +64,71 @@ TEST_F(GLTFParserTest, ClearSceneObjectsResetsModelsAndAllowsReplacement) {
     EXPECT_EQ(store.getMovingSceneObject(0)->pos, glm::vec3(4.0f));
     EXPECT_EQ(store.getGPUModel(store.getSceneObject(0))->meshNumber, meshIndex);
     EXPECT_EQ(store.getGPUModel(store.getMovingSceneObject(0))->meshNumber, meshIndex);
+}
+
+TEST_F(GLTFParserTest, IncomingHitUsesMeshTransformAndNearestEntry) {
+    MStore& store = engine->mstore;
+    MeshFile* file = store.loadMesh("cube_single.gltf", "IncomingHitTest");
+    ASSERT_NE(file, nullptr);
+    ASSERT_FALSE(file->mainMeshes.empty());
+    const MeshInfoIndex meshIndex = file->mainMeshes[0].meshIndex;
+    GPUMeshInfo* mesh = store.getGPUMeshInfo(meshIndex);
+    mesh->boundingBox.min = vec3(-0.5f);
+    mesh->boundingBox.max = vec3(0.5f);
+    mesh->baseTransform = translate(mat4(1.0f), vec3(4.0f, 0.0f, 0.0f));
+    store.getMeshMetadata(meshIndex)->boundingBoxAlreadySet = true;
+
+    MeshFlagsCollection flags(MeshFlags::RENDER_TYPE_MOVING);
+    SceneObject* farther = store.addObject(meshIndex, vec3(1.0f, 0.0f, 0.0f), flags);
+    SceneObject* nearer = store.addObject(meshIndex, vec3(6.0f, 0.0f, 0.0f), flags);
+    SceneObject* missed = store.addObject(meshIndex, vec3(0.0f, 8.0f, 0.0f), flags);
+    ASSERT_NE(farther, nullptr);
+    ASSERT_NE(nearer, nullptr);
+    ASSERT_NE(missed, nullptr);
+    nearer->rot = vec3(0.0f, 0.0f, glm::pi<float>());
+    const vec3 start(0.0f);
+    const vec3 end(20.0f, 0.0f, 0.0f);
+    const auto hit = incomingObjectHit(store, *nearer, start, end);
+    ASSERT_TRUE(hit);
+    EXPECT_NEAR(*hit, 1.5f / 20.0f, 1e-5f);
+    EXPECT_FALSE(incomingObjectHit(store, *missed, start, end));
+    std::vector<SceneObject*> objects{ farther, missed, nearer };
+    EXPECT_EQ(incomingNearestHit(store, objects, start, end), nearer);
+    nearer->pos = vec3(10.0f, 0.0f, 0.0f);
+    nearer->scale = vec3(2.0f, 0.5f, 1.0f);
+    const auto scaledHit = incomingObjectHit(store, *nearer, start, end);
+    ASSERT_TRUE(scaledHit);
+    EXPECT_NEAR(*scaledHit, 1.0f / 20.0f, 1e-5f);
+    nearer->flags.setFlag(MeshFlags::RENDER_DISABLE);
+    EXPECT_EQ(incomingNearestHit(store, objects, start, end), farther);
+
+    missed->rot = vec3(0.0f, 0.0f, glm::quarter_pi<float>());
+    const float offset = 4.0f / std::sqrt(2.0f);
+    missed->pos = vec3(-offset, -offset, 0.0f);
+    EXPECT_FALSE(incomingObjectHit(store, *missed, vec3(0.6f, 0.6f, -2.0f), vec3(0.6f, 0.6f, 2.0f)));
+    EXPECT_TRUE(incomingObjectHit(store, *missed, vec3(0.0f, 0.0f, -2.0f), vec3(0.0f, 0.0f, 2.0f)));
+}
+
+TEST_F(GLTFParserTest, IncomingHitChecksEveryPrimitive) {
+    MStore& store = engine->mstore;
+    MeshFile* file = store.loadMesh("tree_primitives.gltf", "IncomingPrimitiveTest");
+    ASSERT_NE(file, nullptr);
+    ASSERT_EQ(file->allMeshes.size(), 2u);
+    for (size_t i = 0; i < file->allMeshes.size(); ++i) {
+        const MeshInfoIndex index = file->allMeshes[i].meshIndex;
+        GPUMeshInfo* mesh = store.getGPUMeshInfo(index);
+        mesh->boundingBox.min = vec3(-0.5f);
+        mesh->boundingBox.max = vec3(0.5f);
+        mesh->baseTransform = translate(mat4(1.0f), i == 0 ? vec3(0.0f, 10.0f, 0.0f) : vec3(8.0f, 0.0f, 0.0f));
+        store.getMeshMetadata(index)->boundingBoxAlreadySet = true;
+    }
+    MeshFlagsCollection flags(MeshFlags::RENDER_TYPE_MOVING);
+    SceneObject* object = store.addObject(file->mainMeshes[0].meshIndex, vec3(0.0f), flags);
+    ASSERT_NE(object, nullptr);
+    ASSERT_TRUE(store.getGPUModel(object)->next.isValid());
+    const auto hit = incomingObjectHit(store, *object, vec3(0.0f), vec3(20.0f, 0.0f, 0.0f));
+    ASSERT_TRUE(hit);
+    EXPECT_NEAR(*hit, 7.5f / 20.0f, 1e-5f);
 }
 
 // Test new gltf implementation

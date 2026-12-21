@@ -122,7 +122,7 @@ void GPUMemory::flushBuffer(BufferType type)
         if (engine->isRenderingPhase() && type != BufferType::ModelsParam) {
             Log("WARNING: Flushed buffer " << getBufferTypeName(type) << " from staging to device buffer during rendering phase" << endl);
         }
-        if (type == BufferType::ModelsParam && true) {
+        if (type == BufferType::ModelsParam && false) {
             Log("INFO: Flushed ModelsParam buffer, current element count: " << state->currentElementCount << endl);
             for (uint32_t i = 0; i < state->currentElementCount; ++i) {
                 const GPUModelParam* param = getElementAddress<GPUModelParam>(BufferType::ModelsParam, i);

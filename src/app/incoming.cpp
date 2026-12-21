@@ -1,35 +1,10 @@
 #include "mainheader.h"
 #include "AppSupport.h"
 #include "incoming.h"
+#include "IncomingIntersection.h"
 
 using namespace std;
 using namespace glm;
-
-namespace {
-
-bool intersectsSegmentBoundingBox(const glm::vec3& start, const glm::vec3& end, const BoundingBox& box)
-{
-    const glm::vec3 direction = end - start;
-    float tMin = 0.0f;
-    float tMax = 1.0f;
-    for (int axis = 0; axis < 3; ++axis) {
-        if (std::abs(direction[axis]) < 1e-6f) {
-            if (start[axis] < box.min[axis] || start[axis] > box.max[axis]) {
-                return false;
-            }
-            continue;
-        }
-        float t1 = (box.min[axis] - start[axis]) / direction[axis];
-        float t2 = (box.max[axis] - start[axis]) / direction[axis];
-        if (t1 > t2) std::swap(t1, t2);
-        tMin = std::max(tMin, t1);
-        tMax = std::min(tMax, t2);
-        if (tMin > tMax) return false;
-    }
-    return true;
-}
-
-}
 
 void Incoming::run(ContinuationInfo* cont)
 {
@@ -42,7 +17,7 @@ void Incoming::run(ContinuationInfo* cont)
         initCamera(camStart, vec3(0.0f, 50.0f, -100.0f), vec3(0.0f, 1.0f, 0.0f));
         setMaxSpeed(15.0f);
         Movement mv;
-        mv.walkSpeedMS *= 100; // get really fast walking speed for debug
+        //mv.walkSpeedMS *= 100; // get really fast walking speed for debug
         camera->resetSpeed(mv);
 
         if (enableIntersectTest) {
@@ -392,7 +367,7 @@ void Incoming::prepareFrame(FrameResources* fr)
         engine->mstore.updateMovingModelParams(wo);
         //buf->model = modeltransform;
     }
-    engine->globalRendering.gpuMemory.flushBuffer(BufferType::ModelsParam);
+
     if (enableLines) {
         engine->shaders.lineShader.addOneTime(boundingBoxes, tr);
         engine->shaders.lineShader.prepareAddLines(tr);
@@ -416,40 +391,17 @@ void Incoming::prepareFrame(FrameResources* fr)
         if (game.isGamePhase(PhasePhase1)) {
             //Log("Shot weapon" << endl);
             engine->sound.playSound("SHOOT_GUN", SoundCategory::EFFECT, 300.0f);
-            SceneObject* nearestShotObject = nullptr;
-            float lastDistance = 100000.0f;
-            for (SceneObject* rock : rockObjects) {
-                if (!rock->enabled()) continue;
-                BoundingBox box;
-                engine->mstore.getBoundingBoxWorld(rock, box);
-                if (intersectsSegmentBoundingBox(shootLine.start, shootLine.end, box)) {
-                    float distGunRock = length(rock->pos - finalGunPos);
-                    if (distGunRock < lastDistance) {
-                        lastDistance = distGunRock;
-                        nearestShotObject = rock;
-                    }
-                }
-            }
+            SceneObject* nearestShotObject = incomingNearestHit(engine->mstore, rockObjects, shootLine.start, shootLine.end);
             if (nearestShotObject != nullptr) {
                 nearestShotObject->flags.setFlag(MeshFlags::RENDER_DISABLE);
                 mat4 baseTransform(1.0f);
                 engine->mstore.updateMovingModelParams(nearestShotObject);
-                Log("Disabling: " << nearestShotObject->index.raw() << endl);
-                //engine->mstore.prepareGPUModels(nearestShotObject, baseTransform);
-                //ModelIndex modelIndex = nearestShotObject->index;
-                //while (modelIndex.isValid()) {
-                //    GPUModel* model = engine->mstore.getGPUModel(nearestShotObject, modelIndex);
-                //    ModelIndex nextModelIndex = model->next;
-                //    engine->globalRendering.gpuMemory.updateElement(BufferType::Models, *model, modelIndex.raw());
-                //    modelIndex = nextModelIndex;
-                //}
-                //engine->globalRendering.gpuMemory.flushBuffer(BufferType::Models);
-                engine->globalRendering.gpuMemory.flushBuffer(BufferType::ModelsParam);
+                //Log("Disabling: " << nearestShotObject->index.raw() << endl);
             }
         }
     }
 
-
+    engine->globalRendering.gpuMemory.flushBuffer(BufferType::ModelsParam);
     engine->shaders.clearShader.addCommandBuffers(fr, &fr->drawResults[0]); // put clear shader first
 }
 
