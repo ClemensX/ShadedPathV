@@ -149,40 +149,6 @@ vec3 World::getRandomPos(float minHeight) {
 	return vec3(x, y, z);
 }
 
-void World::transformToWorld(WorldObject* terrain)
-{
-	if (sizex == 0.0f || sizey == 0.0f || sizez == 0.0f) {
-		Error("World::transformToWorld: world size not set");
-	}
-	// compare terrain->mesh->baseTransform to identity matrix
-	glm::mat4 identity(1.0f);
-	if (terrain->mesh->baseTransform != identity) {
-		Error("World::transformToWorld: terrain baseTransform not identity matrix");
-	}
-
-	// current terrain size:
-	BoundingBox box;
-	terrain->getBoundingBoxWorld(box, mat4(1.0f)); // assume terrain is at origin with no transform
-	Log(" old terrain size: " << box.max.x - box.min.x << " " << box.max.y - box.min.y << " " << box.max.z - box.min.z << std::endl);
-	float factor = sizex / (box.max.x - box.min.x);
-	int factorRounded = (int)round(factor);
-	if (abs((float)factorRounded - factor) > 0.1f) {
-		Error("World::transformToWorld: terrain size not a multiple of world size");
-	}
-	// scale terrain to world size:
-	glm::vec3 scaleVec(factor);
-	glm::mat4 transform(1.0);
-	transform = glm::scale(transform, scaleVec);
-
-	// move terrain to world center:
-	glm::vec3 center = (box.min + box.max) / 2.0f;
-	center.y = 0;// -1000.0f;
-	glm::vec3 worldCenter(0.0f, 0.0f, 0.0f);
-	glm::vec3 moveVec = worldCenter - center;
-	transform = glm::translate(transform, moveVec);
-	terrain->mesh->baseTransform = transform;
-}
-
 void World::transformToWorld(SceneObject* terrain, MStore& store)
 {
     MStoreNav nav(store);
@@ -338,29 +304,8 @@ P3
 */
 size_t World::getSquareIndex(UltimateHeightmapInfo& info, int x, int z)
 {
-    WorldObject* terrain = info.terrain;
-	if (false) {
-		vec3& v0 = terrain->mesh->vertices[terrain->mesh->indices[0]].pos;
-		vec3& v1 = terrain->mesh->vertices[terrain->mesh->indices[1]].pos;
-		vec3& v2 = terrain->mesh->vertices[terrain->mesh->indices[2]].pos;
-		vec3& v3 = terrain->mesh->vertices[terrain->mesh->indices[3]].pos;
-		vec3& v4 = terrain->mesh->vertices[terrain->mesh->indices[4]].pos;
-		vec3& v5 = terrain->mesh->vertices[terrain->mesh->indices[5]].pos;
-		// assert we have memory layout of z changing first, then x
-		assert(v0.x == v1.x && v1.z > v0.z);
-	}
-
     size_t index = z * info.squaresPerLine + x;
 	index *= 6;
-	if (false) {
-		vec3& v0 = terrain->mesh->vertices[terrain->mesh->indices[index]].pos;
-		vec3& v1 = terrain->mesh->vertices[terrain->mesh->indices[index + 1]].pos;
-		vec3& v2 = terrain->mesh->vertices[terrain->mesh->indices[index + 2]].pos;
-		vec3& v3 = terrain->mesh->vertices[terrain->mesh->indices[index + 3]].pos;
-		vec3& v4 = terrain->mesh->vertices[terrain->mesh->indices[index + 4]].pos;
-		vec3& v5 = terrain->mesh->vertices[terrain->mesh->indices[index + 5]].pos;
-        Log("v0: " << v0.x << " " << v0.y << " " << v0.z << std::endl);
-	}
 	return index;
 }
 
@@ -430,9 +375,9 @@ bool World::isPointInTriangle(const glm::vec3& p, const glm::vec3& a, const glm:
 		baryCoords.x <= 1.0f && baryCoords.y <= 1.0f && baryCoords.z <= 1.0f);
 }
 
-void World::checkTerrainSuitableForHeightmap(WorldObject* terrain)
+void World::checkTerrainSuitableForHeightmap(MeshInfoMetadata* terrainInfo)
 {
-	size_t indexCount = terrain->mesh->indices.size();
+	size_t indexCount = terrainInfo->indices.size();
 	assert(indexCount % 3 == 0);
 	UltimateHeightmapInfo ultHeightInfo;
 	ultHeightInfo.numTriangles = indexCount / 3;
@@ -443,9 +388,9 @@ void World::checkTerrainSuitableForHeightmap(WorldObject* terrain)
     // iterate over all triangles in mesh data to get all x and z coords used
 	// they have to be nearly equidistant (on a grid)
 	for (size_t i = 0; i < indexCount; i += 3) {
-		glm::vec3 v0 = terrain->mesh->vertices[terrain->mesh->indices[i]].pos;
-		glm::vec3 v1 = terrain->mesh->vertices[terrain->mesh->indices[i + 1]].pos;
-		glm::vec3 v2 = terrain->mesh->vertices[terrain->mesh->indices[i + 2]].pos;
+		glm::vec3 v0 = terrainInfo->vertices[terrainInfo->indices[i]].pos;
+		glm::vec3 v1 = terrainInfo->vertices[terrainInfo->indices[i + 1]].pos;
+		glm::vec3 v2 = terrainInfo->vertices[terrainInfo->indices[i + 2]].pos;
 		ultHeightInfo.sortedSetX.insert(v0.x);
 		ultHeightInfo.sortedSetX.insert(v1.x);
 		ultHeightInfo.sortedSetX.insert(v2.x);
@@ -490,7 +435,7 @@ void World::checkTerrainSuitableForHeightmap(WorldObject* terrain)
 		ultHeightInfo.gridIndex[i] = el;
 		i++;
 	}
-	ultHeightInfo.terrain = terrain;
+	//ultHeightInfo.terrain = terrain;
 }
 
 void World::prepareUltimateHeightmap(SceneObject* terrain, MStore& store)
@@ -543,51 +488,4 @@ void World::prepareUltimateHeightmap(SceneObject* terrain, MStore& store)
 		Log("hwc: " << hwc << std::endl);
 	}
 
-}
-
-void World::prepareUltimateHeightmap(WorldObject* terrain)
-{
-	size_t indexCount = terrain->mesh->indices.size();
-	ultHeightInfo.numTriangles = indexCount / 3;
-	ultHeightInfo.numSquares = ultHeightInfo.numTriangles / 2;
-	ultHeightInfo.squaresPerLine = sqrt(ultHeightInfo.numSquares);
-    size_t indicesPerLine = ultHeightInfo.squaresPerLine * 6;
-
-    // iterate over one line of triangles in mesh data to prepare the sorted set of x and z coords
-    for (size_t i = 0; i < indicesPerLine; i += 3) {
-        glm::vec3 v0 = terrain->mesh->vertices[terrain->mesh->indices[i]].pos;
-        glm::vec3 v1 = terrain->mesh->vertices[terrain->mesh->indices[i + 1]].pos;
-        glm::vec3 v2 = terrain->mesh->vertices[terrain->mesh->indices[i + 2]].pos;
-		ultHeightInfo.sortedSetX.insert(v0.x);
-		ultHeightInfo.sortedSetX.insert(v1.x);
-		ultHeightInfo.sortedSetX.insert(v2.x);
-	}
-	if (ultHeightInfo.sortedSetX.size() != ultHeightInfo.squaresPerLine + 1) {
-		Error("World::ultimateHeightmapCalculation: terrain data is not on grid");
-	}
-    float lastEl = *ultHeightInfo.sortedSetX.rbegin();
-    Log("last el " << lastEl << " dist calc: " << (lastEl / ultHeightInfo.sortedSetX.size()) << std::endl);
-	ultHeightInfo.maxXZ = lastEl;
-	ultHeightInfo.calcDist = lastEl / ultHeightInfo.sortedSetX.size();
-    ultHeightInfo.gridIndex.resize(ultHeightInfo.sortedSetX.size());
-    size_t i = 0;
-    for (auto& el : ultHeightInfo.sortedSetX) {
-        ultHeightInfo.gridIndex[i] = el;
-        i++;
-    }
-	ultHeightInfo.terrain = terrain;
-
-	// test border cases:
-	bool testing = false;
-	if (testing) {
-		float h = getHeightmapValue(-200.0f, 512.0f);
-		h = getHeightmapValue(-512.0f, 512.0f);
-		h = getHeightmapValue(512.0f, -512.0f);
-		h = getHeightmapValue(512.0f, 512.0f);
-		h = getHeightmapValue(-512.0f, -512.0f);
-		h = getHeightmapValue(-200.0f, 500.0f);
-
-        float hwc = getHeightmapValueWC(-200.0f, 500.0f);
-		Log("hwc: " << hwc << std::endl);
-	}
 }

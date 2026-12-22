@@ -461,21 +461,12 @@ public:
 	//      you might want to add normals view in mesh edit mode overlay (use "Display Split Normals")
 	// �	Export Settings : When exporting(e.g., to glTF), ensure normals are exported and modifiers are applied
     void checkVertexNormalConsistency(std::string id);
-	// debug graphics, bounding box, vertices and normals are added to line shader
-	void debugGraphics(WorldObject* obj, FrameResources& fr, glm::mat4 modelToWorld, bool drawBoundingBox = true, bool drawVertices = true, bool drawNormals = false, bool drawMeshletBoundingBoxes = false, glm::vec4 colorVertices = Colors::Black, glm::vec4 colorNormal = Colors::Red, glm::vec4 colorBoxes = Colors::Yellow, float normalLineLength = 0.01f);
 	// apply fixed colors to all vertices of one meshlet (useful for debugging)
 	// may not be totally correct if some vertices are shared between meshlets (color value will be overwritten)
 	void applyDebugMeshletColorsToVertices(MeshInfo* mesh);
 	// apply same color to all trtiangles of the meshlets (useful for debugging)
     // this simply markes the meshlet with a debug flag, the actual color is applied in the shader
 	void applyDebugMeshletColorsToMeshlets(MeshInfo* mesh);
-	// draw object from lines using its meshlet information only
-    // also servers as a debug function to visualize meshlets and to document meshlet structure
-	void debugRenderMeshlet(WorldObject* obj, FrameResources& fr, glm::mat4 modelToWorld, glm::vec4 color = Colors::Red);
-	// draw object from lines using its meshlet information only
-	// also servers as a debug function to visualize meshlets and to document meshlet structure
-    // if singleMeshletNum >= 0, only render this meshlet, otherwise render all meshlets
-	void debugRenderMeshletFromBuffers(WorldObject* obj, FrameResources& fr, glm::mat4 modelToWorld, int singleMeshletNum = -1);
 	void debugRenderMeshletFromBuffers(FrameResources& fr, glm::mat4 modelToWorld,
 		std::vector<PBRShader::PackedMeshletDesc>& meshletDesc,
 		std::vector<uint8_t>& localIndexPrimitivesBuffer,
@@ -494,13 +485,7 @@ public:
     // load meshlet data for all meshes of a collection from file, return true if successful, error if #items and #meshlet data sets do not match
 	bool loadMeshletStorageFile(std::string id, std::string fileBaseName);
     MeshCollection* getMeshCollection(std::string id);
-    // we need 10 (major) meshes for being LOD compatible, also vertex count must not increase with each LOD level
-	bool isGPULodCompatible(WorldObject* wo); // true if object can use GPU LOD selection
     bool checkBoundingBoxPlausibility(std::string id); // check if bounding box is plausible (not inverted or zero size)
-    // get next available primitive mesh for a WorldObject within a collection
-    // start with currentMesh == nullptr to get first primitive
-    // return nullptr if no more primitives are available
-    MeshInfo* getNextPrimitiveMeshForObject(WorldObject* obj, MeshInfo*	currentMesh);
 	MeshCollection* getMeshCollection(MeshInfo* mi);
 	MeshCollectionStore meshCollectionStore;
 	int countPrimitives(MeshInfo* mi);
@@ -513,9 +498,6 @@ public:
 	const std::vector<GPUMeshInfo>& getGPUMeshInfos() const { return gpuMeshInfos; }
 
 private:
-	// debug graphics, bounding box, vertices and normals are added to line shader
-    // this internal method only draws a single mesh, called by public debugGraphics where primitive chaining is handled
-	void debugGraphicsInternal(MeshInfo* primitiveMesh, WorldObject* obj, FrameResources& fr, glm::mat4 modelToWorld, bool drawBoundingBox = true, bool drawVertices = true, bool drawNormals = false, bool drawMeshletBoundingBoxes = false, glm::vec4 colorVertices = Colors::Black, glm::vec4 colorNormal = Colors::Red, glm::vec4 colorBoxes = Colors::Yellow, float normalLineLength = 0.01f);
 	MeshCollection* loadMeshFile(std::string filename, std::string id, std::vector<std::byte> &fileBuffer, MeshFlagsCollection flags);
 	std::unordered_map<std::string, MeshInfo> meshes;
 	//std::vector<MeshCollection> meshCollections;
@@ -537,132 +519,4 @@ private:
 	std::vector<GPUCollectionInfo> gpuCollectionInfos; // one per major mesh in collection
 	std::vector<GPUMeshInfo> gpuMeshInfos; // one per LOD level of each mesh
     size_t nextFreeGPUCollectionIndex = 0;
-};
-
-// 
-class WorldObject {
-public:
-	WorldObject();
-	virtual ~WorldObject();
-	glm::vec3& pos();
-	glm::vec3& rot();
-    glm::vec3& scale();
-	MeshInfo* mesh = nullptr;
-	float alpha = 1.0f;
-	bool disableSkinning = false; // set to true for animated object to use as fixed mesh
-	bool isNonKeyframeAnimated = false; // signal that poses are not interpoalted by Path, but computed outside and set in update()
-	int visible; // visible in current view frustrum: 0 == no, 1 == intersection, 2 == completely visible
-	void setAction(std::string name);
-	// return current bounding box by scanning all vertices, used for bone animated objects
-	// if maximise is true bounding box may increase with each call, depending on current animation
-	// (used to get max bounding box for animated objects)
-	void calculateBoundingBox(BoundingBox& box, bool maximise = false);
-	// get bounding box with model transform applied
-	void getBoundingBoxWorld(BoundingBox& box, glm::mat4 modelToWorld);
-	// calculate bounding box in world coords of current object location/rotation/scale 
-	//void calculateBoundingBoxWorld(glm::mat4 modelToWorld);
-	// calculate bounding box and add to line list. bounding box is in world coords of current object location/rotation/scale 
-	void drawBoundingBox(std::vector<LineDef>& boxes, glm::mat4 modelToWorld, glm::vec4 color = Colors::Silver);
-	// calc distance. Currently refers to object origin which might be incorrect in some cases, TODO implement distance to bounding box center
-    float distanceTo(glm::vec3 pos);
-    bool isLineIntersectingBoundingBox(const glm::vec3& lineStart, const glm::vec3& lineEnd);
-	glm::vec3 objectStartPos;
-	// 3d sound 
-	bool stopped; // a running cue may temporarily stopped
-	bool playing; // true == current cue is actually running
-	SoundDef* soundDef = nullptr;
-	int maxListeningDistance; // disable sound if farther away than this
-	// no longer used - see Sound.h //int soundListIndex;  // index into audibleWorldObjects, used to get the 3d sound settings for this object, see Sound.h
-
-	bool enableDebugGraphics;
-    bool enabled = true; // purely for application code, actual rendering is controlled by PBRShader::DynamicModelUBO.per_frame_flags
-	UINT objectNum; // must be unique for all objects
-    void addVerticesToLineList(std::vector<LineDef>& lines, glm::vec3 offset, float sizeFactor = 1.0f);
-    int userGroupId = 0; // user defined group id, used to group objects for specific purposes and easily differentiate them in user code
-    bool useGpuLod = false; // if true, GPU LOD selection is used for this object
-    BoundingBox perFrameBB; // bounding box updated per frame, e.g. for animated objects
-    // calculate standard model to world transform from pos, rot, scale and the base transform from the mesh
-    void calculateStandardModelTransform(glm::mat4& modelToWorld);
-    UINT dynamicModelUBOIndex = UINT_MAX; // index into per-frame dynamic model UBO array
-    int primitiveCount = 1; // number of primitives used by this object (1 for normal objects, more for objects using multiple gltf primitives)
-	// log essential obect info
-	void prettyPrint() const; 
-private:
-	glm::vec3 _pos;
-	glm::vec3 _rot;
-    glm::vec3 _scale = glm::vec3(1.0f, 1.0f, 1.0f);
-	glm::vec3 bboxVertexMin = glm::vec3(FLT_MAX, FLT_MAX, FLT_MAX);
-	glm::vec3 bboxVertexMax = glm::vec3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
-
-	// 8 corners of bounding box in world coords:
-	// low y in first 4 corners, in clockwise order
-	//BoundingBoxCorners boundingBoxCorners;
-};
-
-// WorldObject Store is for displaying loaded objects from MeshStore within the game world
-// possibly more than once for the same Mesh
-class WorldObjectStore {
-public:
-	WorldObjectStore(MeshStore* store) {
-		meshStore = store;
-	}
-	// objects
-	// add loaded object to scene
-	// remember returned ptr for single object access
-	WorldObject* addObject(std::string groupname, std::string id, glm::vec3 pos);
-	// obbject groups: give fast access to specific objects (e.g. all worm NPCs).
-	// an int defining the group type may be given, it will be stored in each object of that group.
-	// allows for grouping obejcts more easily in application code
-	void createGroup(std::string groupname, int groupId = 0);
-	const std::vector<std::unique_ptr<WorldObject>>* getGroup(std::string groupname);
-	// get sorted object list (sorted by type)
-	// meshes are only resorted if one was added in the meantime
-	const std::vector<WorldObject*>& getSortedList();
-	// clear all objects from store
-	void clear() {
-		groups.clear();
-		groupNames = StringIntMap();
-		sortedList.clear();
-		numObjects = 0;
-	}
-
-    // temp hack to silently handle objects with multiple primitives
-	PBRShader::DynamicModelUBO* startWorking(FrameResources& tr, WorldObject* wo);
-	void stopWorking(FrameResources& tr, WorldObject* wo);
-
-	// templated visitor for all additional primitives of an object
-	template<typename Fn>
-	void forEachAdditionalPrimitiveMesh(WorldObject* wo, Fn&& fn) {
-		auto coll = meshStore->meshCollectionStore.getMeshCollectionByIndex(wo->mesh->collectionStoreIndex);
-		//auto& coll = wo->mesh->collection;
-        MeshInfo* current = wo->mesh;
-        assert(current->isAdditionalPrimitive() == false); // must start with main primitive
-		while (current != nullptr) {
-			if (current->gltfNextPrimitiveIndex > 0) {
-				current = coll->getMeshInfoAt(current->gltfNextPrimitiveIndex);
-				if (current && current->isAdditionalPrimitive()) {
-					fn(current);
-				}
-			} else {
-				current = nullptr;
-			}
-		}
-	}
-
-private:
-	void startWorking(WorldObject* wo, PBRShader::DynamicModelUBO* buf) {
-		if (buf->pad0 != 0) Error("Work on dynamic model UBO unfinished");
-		buf->pad0 = 1;
-	}
-	void stopWorking(WorldObject* wo, PBRShader::DynamicModelUBO* buf) {
-		if (buf->pad0 != 1) Error("Work on dynamic model did not begin with startWorking()");
-		buf->pad0 = 0;
-	}
-
-	std::unordered_map<std::string, std::vector<std::unique_ptr<WorldObject>>> groups;
-	StringIntMap groupNames;
-	void addObjectPrivate(WorldObject* w, std::string id, glm::vec3 pos, int userGroupId);
-	MeshStore *meshStore;
-	std::vector<WorldObject*> sortedList;
-    UINT numObjects = 0; // count all objects
 };

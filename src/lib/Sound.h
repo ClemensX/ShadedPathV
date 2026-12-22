@@ -1,5 +1,4 @@
 #pragma once
-class WorldObject;
 struct SceneObject;
 
 enum SoundCategory { MUSIC, EFFECT };
@@ -24,7 +23,6 @@ public:
 	}
 	~Sound(void);
 	void init(bool playJingle = true);
-	void addWorldObject(WorldObject* wo);
 	void addSceneObject(SceneObject* so);
 	std::unordered_map<std::string, SoundDef> sounds;
 	// engine jingle:
@@ -52,7 +50,6 @@ public:
 	// set rolloff to modify how sound fades with distance. default value is 1.0f
     void setSoundRolloff(std::string id, float rolloff);
 	void lowBackgroundMusicVolume(bool volumeDown = true);
-	void changeSound(WorldObject* wo, std::string soundId);
 	void changeSound(SceneObject* so, std::string soundId);
     bool enabled = false;
 };

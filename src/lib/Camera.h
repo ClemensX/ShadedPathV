@@ -1,8 +1,5 @@
 #pragma once
 
-// forward declarations
-class WorldObject;
-
 enum class MovementWalkingSubtype {
     NoGradient, // simply move with const horizontal speed
     GradientTriangle, // move with gradient, i.e. move faster uphill, slower downhill, only current triangle will be looked at
@@ -77,7 +74,6 @@ public:
 
 	// move object to fixed position relative to camera, applying the given position and orientation deltas.
 	// final position and right/up/forward vectors are returned if non-null parameters are given for position and movement
-	glm::mat4 moveObjectToCameraSpace(WorldObject* wo, const glm::vec3& deltaPos, const glm::vec3& deltaOri, glm::vec3* finalPosition = nullptr, Movement* finalMovement = nullptr);
 	void moveObjectToCameraSpace(SceneObject* wo, const glm::vec3& deltaPos, const glm::vec3& deltaOri, glm::vec3* finalPosition = nullptr, Movement* finalMovement = nullptr);
 	Movement movement;
 };

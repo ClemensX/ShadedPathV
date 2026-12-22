@@ -21,7 +21,6 @@ public:
 private:
     bool runWithStandardAssets = false; // do not use data folder, but use standard assets from engine
     World world;
-    WorldObject *object = nullptr;
     float plus = 0.0f;
     bool shouldStopEngine = false;
     bool enableUI = true;

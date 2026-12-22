@@ -1,7 +1,6 @@
 #pragma once
 
 struct MeshInfo;
-class WorldObject;
 
 // forward
 class PBRSubShader;
@@ -247,8 +246,6 @@ public:
 	// get access to dynamic uniform buffer for an object (individual objects, not a common mesh)
 	DynamicModelUBO* getAccessToModel(FrameResources& tr, UINT num);
 	// get access to dynamic uniform buffer for an object (individual objects, not a common mesh)
-	DynamicModelUBO* getAccessToModel(FrameResources& tr, WorldObject* wo);
-	void copyStagingDynamicUBO(FrameResources& fr);
 
 	// upload of all objects to GPU - only valid before first render
     // sepecial care needed for compond meshes with LODs: all LODs for one primitive must be uploaded insequence (LOD 0 .. n)
@@ -293,7 +290,6 @@ public:
     bool checkFrameParamsSetup() const;
 
 private:
-	void prefillModelParametersSingleMesh(FrameResources& tr, MeshInfo* mi, WorldObject* obj, int uboIndex);
 	UniformBufferObject ubo = {};
 	UniformBufferObject updatedUBO = {};
 	bool disabled = false;
@@ -307,8 +303,6 @@ private:
 	VkDeviceMemory meshStorageBufferMemory = nullptr;
 	void* meshStorageBufferCPUMemory = nullptr;
     uint64_t meshStorageNextFreePos = 0;
-    // check that the object and its meshes are compatible with GPU LOD rendering
-    void checkForGpuLodCompatibility(WorldObject *wo);
 	uint64_t nextFreeDynamicUniformBufferIndex = 0; // count used dynamic UBOs
 };
 
@@ -415,7 +409,6 @@ public:
 	VkDeviceMemory stagingBufferMemory = nullptr;
 private:
 	// record draw command for one primitive of one object
-	void recordDrawCommandInternal(VkCommandBuffer& commandBuffer, FrameResources& tr, MeshInfo* meshInfo, WorldObject* wo, bool isRightEye = false, bool update = false);
 	void recordDrawCommandInternal2(VkCommandBuffer& commandBuffer, FrameResources& tr, GPUMeshInfo* meshInfo, SceneObject* obj, bool isRightEye = false, bool update = false);
 	PBRShader* pbrShader = nullptr;
 	VulkanResources* vulkanResources = nullptr;

@@ -71,18 +71,6 @@ Sound::~Sound(void)
 	ma_engine_uninit(&sound_engine);
 }
 
-void Sound::changeSound(WorldObject* wo, std::string soundId)
-{
-	if (!enabled) return;
-	assert(sounds.count(soundId) > 0);
-	SoundDef* sound = &sounds[soundId];
-	if (wo->playing) {
-		// TODO stop sound
-	}
-	wo->soundDef = sound;
-	playSound(soundId, SoundCategory::EFFECT);
-}
-
 void Sound::changeSound(SceneObject* so, std::string soundId)
 {
 	if (!enabled) return;
@@ -281,11 +269,6 @@ void Sound::lowBackgroundMusicVolume(bool volumeDown) {
 	} else {
 //		this->submixVoiceBackground->SetVolume(1.0f);
 	}
-}
-
-void Sound::addWorldObject(WorldObject* wo) {
-	if (!enabled) return;
-	//audibleWorldObjects.push_back(wo);
 }
 
 void Sound::addSceneObject(SceneObject* so) {

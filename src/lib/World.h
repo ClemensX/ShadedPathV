@@ -29,7 +29,6 @@ public:
 		return s;
 	}
 	// transform terrain object to match world size and position
-	void transformToWorld(WorldObject* obj);
 	void transformToWorld(SceneObject* obj, MStore& store);
 	void setHeightmap(TextureID heightmap);
     float getHeightmapValueWC(float x, float z); // TODO decprecated, get heightmap value in world coords from WC heightmap
@@ -38,12 +37,11 @@ public:
 
     // prepare ultimate heightmap calculation from terrain object
 	// this MUST have been called before any call to getHeightmapValue()
-	void prepareUltimateHeightmap(WorldObject* terrain);
 	void prepareUltimateHeightmap(SceneObject* terrain, MStore& store);
 
     // any new terrain object should be checked at least once with this method.
 	// the call can then be omitted for productive use
-	void checkTerrainSuitableForHeightmap(WorldObject* terrain);
+	void checkTerrainSuitableForHeightmap(MeshInfoMetadata* terrainInfo);
 
     // get heightmap value in world coords from ultimate heightmap
 	// same precision as terrain data. Constant run time.

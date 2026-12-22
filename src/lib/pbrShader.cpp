@@ -94,11 +94,6 @@ void PBRShader::fillTextureIndexesFromMesh(PBRTextureIndexes& ind, MeshInfo* mes
 	ind.emissive = mesh->emissiveTexture ? mesh->emissiveTexture->index : -1;
 }
 
-void PBRShader::checkForGpuLodCompatibility(WorldObject* wo)
-{
-    if (!engine->meshStore.isGPULodCompatible(wo)) Error("PBRShader: Object " + wo->mesh->id + " is not compatible with GPU LOD rendering!");
-}
-
 bool PBRShader::checkFrameParamsSetup() const
 {
 	TextureInfo* tiBrdflut = engine->textureStore.findTextureById(engine->textureStore.BRDFLUT_TEXTURE_ID);
@@ -148,73 +143,6 @@ void PBRShader::setFrameParam(const GPUFrameParam param, int index)
     engine->globalRendering.gpuMemory.updateElement(BufferType::FrameParams, param, 0);
 }
 
-void PBRShader::prefillModelParametersSingleMesh(FrameResources& fr, MeshInfo* mi, WorldObject* obj, int uboIndex)
-{
-	//Log(" WorldObject texture count: " << obj->mesh->textureInfos.size() << endl);
-	if (mi->flags.hasFlag(MeshFlags::MESH_TYPE_NO_TEXTURES)) {
-		return;
-	}
-
-	TextureInfo* tiBrdflut = engine->textureStore.getTexture(engine->textureStore.BRDFLUT_TEXTURE_ID);
-	TextureInfo* tiIrradiance = engine->textureStore.getTexture(engine->textureStore.IRRADIANCE_TEXTURE_ID);
-	TextureInfo* tiPrefileterdEnv = engine->textureStore.getTexture(engine->textureStore.PREFILTEREDENV_TEXTURE_ID);
-
-	PBRShader::DynamicModelUBO* buf = engine->shaders.pbrShader.getAccessToModel(fr, uboIndex);
-	buf->objectNum = obj->objectNum;
-	PBRTextureIndexes ind;
-	fillTextureIndexesFromMesh(ind, mi);
-	if (ind.baseColor == 9) {
-		// 9 10 13 12 11 --> 1 2 5 4 3
-		//ind.baseColor = 1; // override for testing
-		//ind.metallicRoughness = 2;
-		//ind.normal = 5;
-		//ind.occlusion = 4;
-		//ind.emissive = 3;
-	}
-	buf->indexes = ind;
-	buf->jointcount = 0;
-	shaderValuesParams params;
-	params.prefilteredCubeMipLevels = tiPrefileterdEnv->vulkanTexture.levelCount;
-	//params.lightDir = glm::vec4(
-	//	sin(glm::radians(lightSource.rotation.x)) * cos(glm::radians(lightSource.rotation.y)),
-	//	sin(glm::radians(lightSource.rotation.y)),
-	//	cos(glm::radians(lightSource.rotation.x)) * cos(glm::radians(lightSource.rotation.y)),
-	//	0.0f);
-	params.lightDir = glm::vec4(glm::normalize(lightSource.position), 0.0f);
-    // mimic Vulkan-glTF-PBR github sample light direction
-	//params.lightDir = glm::vec4(0.739942074, -0.642787576, 0.198266909, 0.00000000);
-	buf->params[0] = params;
-	buf->meshNumber = mi->meshNum;
-	buf->material = mi->material;
-	buf->material.baseColorTextureSet = ind.baseColor;
-	buf->material.physicalDescriptorTextureSet = ind.metallicRoughness;
-	buf->material.normalTextureSet = ind.normal;
-	buf->material.occlusionTextureSet = ind.occlusion;
-	buf->material.emissiveTextureSet = ind.emissive;
-	buf->material.brdflut = tiBrdflut->index;
-	buf->material.irradiance = tiIrradiance->index;
-	buf->material.envcube = tiPrefileterdEnv->index;
-	//buf->material.texCoordSets.specularGlossiness = 27;
-	// calc and set bounding box from mesh data
-	BoundingBox box;
-	mi->getBoundingBox(box);
-	buf->boundingBox = box;
-	if (obj->useGpuLod) {
-		buf->enableGpuLodRendering();
-		buf->objPos = obj->pos();
-		checkForGpuLodCompatibility(obj);
-		// this check is probably obsolete, as we set objPos here
-		if (std::isnan(buf->objPos.x) || std::isnan(buf->objPos.y) || std::isnan(buf->objPos.z)) {
-			if (obj->enabled) {
-				Error("PBRShader: object position not set in UBO");
-			}
-			else {
-				Log("WARNING: PBRShader: object position not set in UBO. Be sure to set objPos before enabling this object\n");
-			}
-		}
-	}
-}
-
 void PBRShader::createCommandBuffer(FrameResources& tr)
 {
 	PBRSubShader& sub = globalSubShaders[tr.frameIndex];
@@ -254,24 +182,6 @@ PBRShader::DynamicModelUBO* PBRShader::getAccessToModel(FrameResources& fr, UINT
 	char* c_ptr = static_cast<char*>(sub.dynamicUniformBufferCPUMemory);
 	c_ptr += num * alignedDynamicUniformBufferSize;
 	return (DynamicModelUBO*)c_ptr;
-}
-
-PBRShader::DynamicModelUBO* PBRShader::getAccessToModel(FrameResources& tr, WorldObject* wo)
-{
-	return getAccessToModel(tr, wo->dynamicModelUBOIndex);
-}
-
-void PBRShader::copyStagingDynamicUBO(FrameResources& fr)
-{
-	auto& sub = globalSubShaders[fr.frameIndex];
-	auto bufSize = alignedDynamicUniformBufferSize * engine->getMaxObjects();
-	engine->globalRendering.copyBuffer(
-		sub.stagingBuffer,
-		sub.dynamicUniformBuffer,
-		bufSize,
-		0,
-		GlobalRendering::QueueSelector::GRAPHICS
-	);
 }
 
 PBRShader::~PBRShader()
@@ -615,73 +525,6 @@ void PBRSubShader::recordDrawCommandInternal2(VkCommandBuffer& commandBuffer, Fr
 	}
 	else {
 		Log("WARNING: No meshlets found for object: " << engine->mstore.getGPUModelString(obj) << " Cannot render. (Maybe force enabling debug graphics.)" << endl);
-		//obj->enableDebugGraphics = true;
-	}
-}
-
-void PBRSubShader::recordDrawCommandInternal(VkCommandBuffer& commandBuffer, FrameResources& fr, MeshInfo* meshInfo, WorldObject* wo, bool isRightEye, bool update)
-{
-	vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, graphicsPipeline);
-	// Set the cull mode dynamically
-	VkCullModeFlags cullMode = meshInfo->isDoubleSided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
-	vkCmdSetCullMode(commandBuffer, cullMode);
-
-	//auto buf = pbrShader->getAccessToModel(fr, objNum);
-    int objDynIndex = wo->dynamicModelUBOIndex + meshInfo->gltfPrimitiveIndex;
-	PBRShader::DynamicModelUBO* buf = pbrShader->getAccessToModel(fr, objDynIndex);
-
-	//buf->flags = 0; // regular PBR rendering, do not overwrite pre-set flags
-	if (meshInfo->flags.hasFlag(MeshFlags::MESH_TYPE_NO_TEXTURES)) {
-		buf->flags |= PBRShader::MODEL_RENDER_FLAG_USE_VERTEX_COLORS; // no textures, use vertex colors
-	}
-	if (meshInfo->flags.hasFlag(MeshFlags::MESHLET_DEBUG_COLORS)) {
-		buf->flags |= PBRShader::MODEL_RENDER_FLAG_USE_VERTEX_COLORS; // no textures, use vertex colors
-	}
-
-	// meshlet resources:
-	// set meshlet count, not the best code location here, but should do
-	if (meshInfo->outMeshletDesc.size() > 0) {
-		buf->meshletsCount = static_cast<uint32_t>(meshInfo->outMeshletDesc.size());
-		// assert that the meshlet count is less than the max task work group count
-		bool okTasks = buf->meshletsCount < engine->globalRendering.globalDeviceInfo.meshShaderProperties.maxTaskWorkGroupCount[0];
-		bool okMeshlets = buf->meshletsCount < engine->globalRendering.globalDeviceInfo.meshShaderProperties.maxMeshWorkGroupCount[0];
-		if (!okTasks || !okMeshlets) {
-			Error("Meshlet count " + to_string(buf->meshletsCount) + " exceeds device limits: max task work groups " + to_string(engine->globalRendering.globalDeviceInfo.meshShaderProperties.maxTaskWorkGroupCount[0]) +
-				", max mesh work groups " + to_string(engine->globalRendering.globalDeviceInfo.meshShaderProperties.maxMeshWorkGroupCount[0]) +
-				" for object " + to_string(wo->dynamicModelUBOIndex));
-		}
-	}
-	// bind global texture array:
-	vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 1, 1, &engine->textureStore.descriptorSet, 0, nullptr);
-
-	// bind descriptor sets:
-	// One dynamic offset per dynamic descriptor to offset into the ubo containing all model matrices
-	uint32_t dynamicOffset = static_cast<uint32_t>(objDynIndex * pbrShader->alignedDynamicUniformBufferSize);
-	if (!isRightEye) {
-		// left eye
-		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSet, 1, &dynamicOffset);
-	}
-	else {
-		// right eye
-		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSet2, 1, &dynamicOffset);
-	}
-	if (meshInfo->outMeshletDesc.size() > 0) {
-		// groupCountX, groupCountY, groupCountZ: number of workgroups to dispatch
-		// Dispatch one workgroup per meshlet for better driver compatibility
-		//Log("About to call vkCmdDrawMeshTasksEXT with " << obj->mesh->outMeshletDesc.size() << " meshlets" << endl);
-		if (vkCmdDrawMeshTasksEXT_ == nullptr) {
-			Log("ERROR: vkCmdDrawMeshTasksEXT function pointer is null!" << endl);
-		}
-		else {
-			// Dispatch one workgroup per meshlet instead of one workgroup for all meshlets
-			//vkCmdDrawMeshTasksEXT(commandBuffer, static_cast<uint32_t>(obj->mesh->outMeshletDesc.size()), 1, 1);
-			// only one workgroup, task shader will handle LOD selection and emit all draw calls for all meshlets
-			vkCmdDrawMeshTasksEXT(commandBuffer, 1, 1, 1);
-			//Log("Called vkCmdDrawMeshTasksEXT successfully" << endl);
-		}
-	}
-	else {
-		Log("WARNING: No meshlets found for object: " << objDynIndex << " Force enabling debug graphics." << endl);
 		//obj->enableDebugGraphics = true;
 	}
 }

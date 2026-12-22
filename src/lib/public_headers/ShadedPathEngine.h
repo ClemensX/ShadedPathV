@@ -64,7 +64,6 @@ public:
         shaders(this),
         util(this),
         vr(this),
-        objectStore(&meshStore),
         sound(*this),
         limiter(60.0f)
     {
@@ -294,7 +293,6 @@ public:
     TextureStore textureStore;
     MeshStore meshStore;
     MStore mstore;
-    WorldObjectStore objectStore;
     Sound sound;
 
     // non-Vulkan members
