@@ -3,6 +3,7 @@ class WorldObject;
 struct SceneObject;
 
 enum SoundCategory { MUSIC, EFFECT };
+enum class SoundSpatialization { Default, NonSpatial };
 
 // miniaudio forward declaration:
 struct ma_sound;
@@ -44,9 +45,11 @@ public:
 	// update sounds with respect to world position
 	void Update(Camera* camera);
 	void openSoundFile(std::string soundFileName, std::string id, bool loop = false);
-    // play sound with possible delay (in ms) and volume. If sound is already playing, it will be restarted
-	void playSound(std::string id, SoundCategory category = EFFECT, float volume = 1.0f, uint32_t delayMS = 0);
-    // set rolloff to modify how sound fades with distance. default value is 1.0f
+	// Music is non-spatial by default; effects can opt out of spatialization.
+	// If already playing, the sound is restarted. Delay is in milliseconds.
+	void playSound(std::string id, SoundCategory category = EFFECT, float volume = 1.0f, uint32_t delayMS = 0,
+		SoundSpatialization spatialization = SoundSpatialization::Default);
+	// set rolloff to modify how sound fades with distance. default value is 1.0f
     void setSoundRolloff(std::string id, float rolloff);
 	void lowBackgroundMusicVolume(bool volumeDown = true);
 	void changeSound(WorldObject* wo, std::string soundId);

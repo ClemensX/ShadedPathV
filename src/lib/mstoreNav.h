@@ -11,6 +11,12 @@ public:
         return meshInfo;
     }
 
+    MeshInfoMetadata* getMeshMetadataFromSceneObject(SceneObject* obj) const {
+        GPUMeshInfo* meshInfo = getGPUMeshInfoFromSceneObject(obj);
+        MeshInfoMetadata* metadata = store_.getMeshMetadata(meshInfo->index);
+        return metadata;
+    }
+
     MeshInfoMetadata* metadata(MeshInfoIndex index) const;
     GPUMeshInfo* gpuInfo(MeshInfoIndex index) const;
     MeshFile* file(MeshInfoIndex index) const;

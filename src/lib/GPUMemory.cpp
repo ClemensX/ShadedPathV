@@ -132,7 +132,7 @@ void GPUMemory::flushBuffer(BufferType type)
                     << ", scale=" << param->scale.x << "," << param->scale.y << "," << param->scale.z << ", flags=" << param->flags << endl);
             }
         }
-        if (type == BufferType::ModelsMoving) {
+        if (type == BufferType::ModelsMoving && false) {
             Log("INFO: Flushed ModelsMoving buffer, current element count: " << state->currentElementCount << endl);
             for (uint32_t i = 0; i < state->currentElementCount; ++i) {
                 const GPUModel* model = getElementAddress<GPUModel>(BufferType::ModelsMoving, i);

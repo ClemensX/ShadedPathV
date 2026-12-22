@@ -210,7 +210,7 @@ void Sound::openSoundFile(std::string fileName, std::string id, bool loop)
 	return;
 }
 
-void Sound::playSound(std::string id, SoundCategory category, float volume, uint32_t delayMS) {
+void Sound::playSound(std::string id, SoundCategory category, float volume, uint32_t delayMS, SoundSpatialization spatialization) {
 	if (!enabled) return;
 	//result = ma_engine_play_sound(&sound_engine, "C:\\\\dev\\vulkan\\data\\sound\\Free_Test_Data_100KB_OGG.ogg", NULL);
 	//if (result != MA_SUCCESS) {
@@ -219,6 +219,7 @@ void Sound::playSound(std::string id, SoundCategory category, float volume, uint
 	assert(sounds.count(id) > 0);
 	SoundDef *sound = &sounds[id];
 	sound->category = category;
+	ma_sound_set_spatialization_enabled(sound->masound, category != MUSIC && spatialization != SoundSpatialization::NonSpatial);
 	// Check if the sound is already playing
 	if (ma_sound_is_playing(sound->masound)) {
 		// Seek to the beginning of the sound
@@ -240,10 +241,7 @@ void Sound::playSound(std::string id, SoundCategory category, float volume, uint
 		uint32_t delaySamples = ma_engine_get_sample_rate(&sound_engine) * delayMS / 1000;
 		ma_sound_set_start_time_in_pcm_frames(sound->masound, ma_engine_get_time(&sound_engine) + delaySamples);
 	}
-	if (category == MUSIC) {
-		ma_sound_set_spatialization_enabled(sound->masound, false);
-	}
-    ma_sound_set_volume(sound->masound, volume);
+	ma_sound_set_volume(sound->masound, volume);
 	ma_result result = ma_sound_start(sound->masound);
 	if (result != MA_SUCCESS) {
 		Log("Cannot play sound, error code: " << result << std::endl);

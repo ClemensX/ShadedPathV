@@ -101,6 +101,7 @@ void Incoming::init() {
     engine->sound.init();
     bool debugObjects = true; // false to disable all helper objects
     float aspectRatio = engine->getAspect();
+    MStoreNav nav(engine->mstore);
 
     // 2 square km world size
     //world.setWorldSize(2048.0f, 382.0f, 2048.0f);
@@ -133,6 +134,10 @@ void Incoming::init() {
 
     // terrain (has to be first object in world)
     SceneObject* terrain = engine->mstore.addObject(terrainMeshIndex, glm::vec3(0.3f, 0.0f, 0.0f), meshFlags);
+    MeshInfoMetadata* terrainMetadata = nav.getMeshMetadataFromSceneObject(terrain);
+    uiVerticesTotal = terrainMetadata->vertices.size();
+    uiVerticesSqrt = (unsigned long)sqrt((double)uiVerticesTotal);
+
 
     // rocks
     meshFlags = MeshFlagsCollection(MeshFlags::RENDER_TYPE_MOVING);
@@ -242,13 +247,6 @@ void Incoming::init() {
     engine->sound.openSoundFile("announce_under_attack.ogg", "ANNOUNCE_UNDER_ATTACK");
     engine->sound.openSoundFile("single_gun_shot_two.ogg", "SHOOT_GUN");
 
-    // add sound to object
-    if (engine->isSoundEnabled()) {
-        engine->sound.addSceneObject(gun);
-        //engine->sound.changeSound(gun, "BACKGROUND_MUSIC");
-        //engine->sound.setSoundRolloff("BACKGROUND_MUSIC", 0.1f);
-    }
-
     game.addGamePhase(PhaseIntro, "Intro");
     game.addGamePhase(PhasePrepare, "Pickup Weapon");
     game.addGamePhase(PhasePhase1, "Phase One");
@@ -264,7 +262,7 @@ void Incoming::init() {
     //game.setPhase(PhasePhase1);
 
     if (game.isGamePhase(PhasePrepare)) {
-        engine->sound.playSound("ANNOUNCE_UNDER_ATTACK", SoundCategory::EFFECT, 200.0f, 4000);
+        engine->sound.playSound("ANNOUNCE_UNDER_ATTACK", SoundCategory::EFFECT, 1.0f, 4000, SoundSpatialization::NonSpatial);
     }
     prepareWindowOutput("Incoming");
     engine->presentation.startUI();
@@ -381,16 +379,14 @@ void Incoming::prepareFrame(FrameResources* fr)
             Log("Picked up weapon" << endl);
             holdWeapon = true;
             game.setPhase(PhasePhase1);
-            engine->sound.playSound("LOAD_GUN", SoundCategory::EFFECT, 300.0f);
-            //engine->sound.changeSound(gun, "LOAD_GUN");
-            //engine->sound.setSoundRolloff("BACKGROUND_MUSIC", 0.1f);
+            engine->sound.playSound("LOAD_GUN", SoundCategory::EFFECT, 1.0f, 0, SoundSpatialization::NonSpatial);
         }
     }
     if (processGunshot) {
         processGunshot = false;
         if (game.isGamePhase(PhasePhase1)) {
             //Log("Shot weapon" << endl);
-            engine->sound.playSound("SHOOT_GUN", SoundCategory::EFFECT, 300.0f);
+            engine->sound.playSound("SHOOT_GUN", SoundCategory::EFFECT, 1.0f, 0, SoundSpatialization::NonSpatial);
             SceneObject* nearestShotObject = incomingNearestHit(engine->mstore, rockObjects, shootLine.start, shootLine.end);
             if (nearestShotObject != nullptr) {
                 nearestShotObject->flags.setFlag(MeshFlags::RENDER_DISABLE);

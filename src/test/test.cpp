@@ -2,6 +2,7 @@
 #include "mainheader.h"
 #include "test.h"
 #include "../app/IncomingIntersection.h"
+#include "miniaudio/miniaudio.h"
 //#include <gtest/gtest.h>
 
 
@@ -35,6 +36,52 @@ class EngineTest : public WorkingDirectoryTest {};
 class EngineImageConsumer : public WorkingDirectoryTest {};
 class MeshletTest : public WorkingDirectoryTest {};
 class MeshStoreTestDynamic : public WorkingDirectoryTest {};
+
+extern ma_engine sound_engine;
+
+TEST_F(EngineTest, NonSpatialEffectsIgnoreListenerAndPreserveDefaults) {
+    ma_engine_config config = ma_engine_config_init();
+    config.noDevice = MA_TRUE;
+    config.channels = 2;
+    config.sampleRate = 48000;
+    ASSERT_EQ(ma_engine_init(&config, &sound_engine), MA_SUCCESS);
+
+    std::vector<float> samples(48000, 0.1f);
+    ma_audio_buffer source;
+    ma_audio_buffer_config sourceConfig = ma_audio_buffer_config_init(ma_format_f32, 1, samples.size(), samples.data(), nullptr);
+    ASSERT_EQ(ma_audio_buffer_init(&sourceConfig, &source), MA_SUCCESS);
+    {
+        ShadedPathEngine engine;
+        minimalEngineInitialization(&engine, 50, "test_samples");
+        ma_sound* effect = new ma_sound;
+        ASSERT_EQ(ma_sound_init_from_data_source(&sound_engine, &source, 0, nullptr, effect), MA_SUCCESS);
+        engine.sound.sounds["effect"].masound = effect;
+        engine.sound.enabled = true;
+        engine.sound.playSound("effect", EFFECT, 1.0f, 0, SoundSpatialization::NonSpatial);
+        ASSERT_FALSE(ma_sound_is_spatialization_enabled(effect));
+        EXPECT_FLOAT_EQ(ma_sound_get_volume(effect), 1.0f);
+
+        std::vector<float> first(256);
+        std::vector<float> second(256);
+        ma_engine_listener_set_position(&sound_engine, 0, 100.0f, 20.0f, -300.0f);
+        ma_engine_listener_set_direction(&sound_engine, 0, 1.0f, 0.0f, 0.0f);
+        ASSERT_EQ(ma_engine_read_pcm_frames(&sound_engine, first.data(), 128, nullptr), MA_SUCCESS);
+        ma_engine_listener_set_position(&sound_engine, 0, -200.0f, 0.0f, 100.0f);
+        ma_engine_listener_set_direction(&sound_engine, 0, 0.0f, 0.0f, 1.0f);
+        ASSERT_EQ(ma_engine_read_pcm_frames(&sound_engine, second.data(), 128, nullptr), MA_SUCCESS);
+        EXPECT_GT(first.back(), 0.0f);
+        for (size_t i = 2; i < first.size(); ++i) EXPECT_NEAR(first[i], second[i], 1e-6f);
+        EXPECT_NEAR(second[254], second[255], 1e-6f);
+
+        engine.sound.playSound("effect", EFFECT);
+        EXPECT_TRUE(ma_sound_is_spatialization_enabled(effect));
+        engine.sound.playSound("effect", EFFECT, 1.0f, 0, SoundSpatialization::NonSpatial);
+        EXPECT_FALSE(ma_sound_is_spatialization_enabled(effect));
+        engine.sound.playSound("effect", MUSIC);
+        EXPECT_FALSE(ma_sound_is_spatialization_enabled(effect));
+    }
+    ma_audio_buffer_uninit(&source);
+}
 
 TEST(IncomingIntersection, SegmentBoundsAndEntry) {
     BoundingBox box;
