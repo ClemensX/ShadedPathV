@@ -62,27 +62,6 @@ void PBRShader::initialUpload(bool listUploadedMeshes)
 	engine->globalRendering.gpuMemory.fillGPUMemoryAddressConstants(&gpuAddresses);
 	engine->mstore.uploadAllMeshes();
 	engine->globalRendering.gpuMemory.flushAllBuffers();
-
-
-	// old
-	if (false) {
-		// upload all meshes from store:
-		engine->globalRendering.gpuMemory.fillGPUMemoryAddressConstants(&gpuAddresses);
-		auto& list = engine->meshStore.getSortedList();
-		for (auto meshptr : list) {
-			engine->meshStore.uploadMesh(meshptr);
-		}
-		engine->globalRendering.gpuMemory.flushAllBuffers();
-		if (listUploadedMeshes) {
-			Log("" << list.size() << " uploaded allMeshes:\n");
-			int i = 0;
-			for (auto meshptr : list) {
-				Log(" " << i << " ");
-				meshptr->logInfoLine();
-				i++;
-			}
-		}
-	}
 }
 
 void PBRShader::fillTextureIndexesFromMesh(PBRTextureIndexes& ind, MeshInfo* mesh)

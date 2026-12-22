@@ -4,7 +4,6 @@
 class Util;
 struct SoundDef;
 struct MeshInfo;
-class MeshStore;
 
 // store vertex relashionships for the whole mesh
 struct GlobalMeshletVertex {
@@ -226,27 +225,6 @@ public:
 #endif
 };
 
-class MeshCollectionStore {
-	public:
-	MeshCollectionStore(MeshStore* meshStore) : meshStore_(meshStore) {}
-	~MeshCollectionStore();
-	// get ptr to MeshCollection by index, nullptr if out of range, do not store pointer as the address may change after extending the collection store
-	MeshCollection* getMeshCollectionByIndex(int index);
-	// get ptr to new MeshCollection, do not store pointer as the address may change after extending the collection store
-	MeshCollection* addMeshCollection();
-
-	void clear() {
-        meshCollections_.clear();
-	};
-	size_t size() const noexcept {
-		return meshCollections_.size();
-    }
-private:
-    std::vector<MeshCollection> meshCollections_;
-    MeshStore* meshStore_ = nullptr;
-    int nextFreeCollectionInfoIndex_ = 0;
-};
-
 enum class Axis { X, Y, Z };
 
 // Lexicographical comparison for glm::vec3
@@ -405,118 +383,3 @@ enum class MeshletFlags : uint32_t {
 	MESHLET_SIMPLIFY_MESH = 16, // remove duplicate vertices and triangles
 };
 
-// Mesh Store to organize objects loaded from gltf files.
-class MeshStore {
-public:
-	MeshStore(): meshCollectionStore(this) {
-
-	}
-	// init object store
-	void init(ShadedPathEngine* engine);
-	~MeshStore();
-	// load mesh wireframe and add to Line vector (only for first mesh in gltf file)
-	void loadMeshWireframe(std::string filename, std::string id, std::vector<LineDef>& lines);
-	// load all meshes from glTF file, objects are referenced via id string according to this schema:
-	// ref string == gltf mesh
-	// =======================
-	// id == mesh[0]
-	// id.gltf_mesh_name == mesh with name == gltf_mesh_name
-	// id.2 == mesh[2]
-	void loadMesh(std::string filename, std::string id, MeshFlagsCollection flags = MeshFlagsCollection());
-    // auto set LOD flags and load LOD meshes from glTF file
-	void loadMeshLod(std::string filename, std::string id, MeshFlagsCollection flags = MeshFlagsCollection()) {
-		flags.setFlag(MeshFlags::MESH_TYPE_LOD);
-        loadMesh(filename, id, flags);
-	}
-
-	// Generate and register a grid mesh with the given id
-	void loadMeshGrid(std::string id, MeshFlagsCollection flags = MeshFlagsCollection(), std::string baseColorTextureId = "", int gridSize = 9, float scale = 1.0f);
-	// Generate and register a cylinder mesh with the given id
-	void loadMeshCylinder(std::string id, MeshFlagsCollection flags = MeshFlagsCollection(), std::string baseColorTextureId = "", bool produceCrack = false, int segments = 16, int heightDivs = 8, float radius = 1.0f, float height = 2.0f);	// get sorted object list (sorted by type)
-
-	// meshes are only resorted if one was added in the meantime
-	const std::vector<MeshInfo*> &getSortedList();
-	// upload single model to GPU
-	void uploadMesh(MeshInfo* mesh);
-	// during mesh upload we update mesh collection info
-	void updateMeshCollectionGPUStructures(MeshCollection* collection, MeshInfo* mi);
-	// initialize MeshInfo, also add to collection. id is expected to be in collection format like myid.2
-	// myid.0 is a synonym for myid
-	MeshInfo* initMeshInfo(MeshCollection* coll, std::string id, int lodLevel);
-    // initialize MeshCollection and add to store, beware of leaking pointers after collection has been added!
-    MeshCollection* initMeshCollection(std::string id, MeshFlagsCollection flags = MeshFlagsCollection());
-
-	MeshInfo* getMesh(std::string id);
-	// to render an object using meshlets we need:
-    // 1. meshlet desc buffer, most important: get global index start for each meshlet
-    // 2. global index buffer, which contains indices into the global vertex buffer
-    // 3. local index buffer, byte buffer which maps local meshlet vertex index to global index buffer: byte val + global index start is the index where the actual vertex is found
-	void calculateMeshlets(std::string id, uint32_t meshlet_flags, uint32_t vertexLimit = GLEXT_MESHLET_VERTEX_COUNT, uint32_t primitiveLimit = GLEXT_MESHLET_PRIMITIVE_COUNT);
-	const float VERTEX_REUSE_THRESHOLD = 1.3f; // if vertex position duplication ratio is greater than this, log a warning
-	// IMPORTANT: this is no longer true! We need vertex normals for PBR and they should not be removed!
-    // comment is left here for reference
-    // check if loaded mesh has many vertices that are identical in position, color and uv coords but differ in normal direction.
-    // this is a common problem with glTF files that were exported from Blender, where the normals are not recomputed.
-    // �	In edit mode, select all vertices of the mesh, then press "Alt+N" to display normal menu, then merge normals. 
-	//      you might want to add normals view in mesh edit mode overlay (use "Display Split Normals")
-	// �	Export Settings : When exporting(e.g., to glTF), ensure normals are exported and modifiers are applied
-    void checkVertexNormalConsistency(std::string id);
-	// apply fixed colors to all vertices of one meshlet (useful for debugging)
-	// may not be totally correct if some vertices are shared between meshlets (color value will be overwritten)
-	void applyDebugMeshletColorsToVertices(MeshInfo* mesh);
-	// apply same color to all trtiangles of the meshlets (useful for debugging)
-    // this simply markes the meshlet with a debug flag, the actual color is applied in the shader
-	void applyDebugMeshletColorsToMeshlets(MeshInfo* mesh);
-	void debugRenderMeshletFromBuffers(FrameResources& fr, glm::mat4 modelToWorld,
-		std::vector<PBRShader::PackedMeshletDesc>& meshletDesc,
-		std::vector<uint8_t>& localIndexPrimitivesBuffer,
-		std::vector<uint32_t>& globalIndexBuffer,
-		std::vector<PBRShader::Vertex>& vertices, int singleMeshletNum
-	);
-	void logMeshletStats(MeshInfo* mesh);
-
-	static void logVertex(const PBRShader::Vertex& v);
-	ShadedPathEngine* engine = nullptr;
-    // get used storage size in bytes
-	uint64_t getUsedStorageSize();
-    size_t getUsedMeshesCount() { return meshes.size(); }
-    //write meshlet data for all meshes in the collection to file, return true if successful
-	bool writeMeshletStorageFile(std::string id, std::string fileBaseName);
-    // load meshlet data for all meshes of a collection from file, return true if successful, error if #items and #meshlet data sets do not match
-	bool loadMeshletStorageFile(std::string id, std::string fileBaseName);
-    MeshCollection* getMeshCollection(std::string id);
-    bool checkBoundingBoxPlausibility(std::string id); // check if bounding box is plausible (not inverted or zero size)
-	MeshCollection* getMeshCollection(MeshInfo* mi);
-	MeshCollectionStore meshCollectionStore;
-	int countPrimitives(MeshInfo* mi);
-	// reorder collection for blocks of (10) consecutive lod meshes
-	void reorderForPrimitiveBlocks(MeshCollection* coll);
-    
-    // Public accessors for GPU structures (for logging/debugging)
-	const std::vector<GPUCollectionIndex>& getGPUCollectionIndices() const { return gpuCollectionIndices; }
-	const std::vector<GPUCollectionInfo>& getGPUCollectionInfos() const { return gpuCollectionInfos; }
-	const std::vector<GPUMeshInfo>& getGPUMeshInfos() const { return gpuMeshInfos; }
-
-private:
-	MeshCollection* loadMeshFile(std::string filename, std::string id, std::vector<std::byte> &fileBuffer, MeshFlagsCollection flags);
-	std::unordered_map<std::string, MeshInfo> meshes;
-	//std::vector<MeshCollection> meshCollections;
-	Util* util = nullptr;
-	std::vector<MeshInfo*> sortedList;
-	glTF gltf;
-	static void logVertexIndex(PBRShader::Vertex& v, std::vector<PBRShader::Vertex>& vertices);
-	static void logTriangleFromGlTF(int num, MeshInfo* mesh);
-	static void logTriangleFromMeshlets(int num, MeshInfo* mesh);
-	static void logTriangleFromMeshletBuffers(int num, MeshInfo* mesh);
-	static void markVertexOfTriangle(int num, MeshInfo* mesh);
-	void checkVertexDuplication(std::string id);
-	// Helper for default material setup
-	void setDefaultMaterial(PBRShader::ShaderMaterial& mat);
-	// generate or load meshlet data. will show error log message if meshlet file not found and regenerate == false
-	void aquireMeshletData(std::string filename, std::string id, bool regenerateMeshletData = false);
-    int meshNumber = 0; // count all meshes
-	std::vector<GPUCollectionIndex> gpuCollectionIndices; // one per collection
-	std::vector<GPUCollectionInfo> gpuCollectionInfos; // one per major mesh in collection
-	std::vector<GPUMeshInfo> gpuMeshInfos; // one per LOD level of each mesh
-    size_t nextFreeGPUCollectionIndex = 0;
-};

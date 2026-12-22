@@ -832,16 +832,23 @@ TEST_F(MeshletTest, ManualCreation) {
         ShadedPathEngine my_engine;
         static ShadedPathEngine* engine = &my_engine;
         minimalEngineInitialization(engine);
-        engine->meshStore.loadMeshCylinder("TestObject", MeshFlagsCollection(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER));
-        MeshInfo* meshInfo = engine->meshStore.getMesh("TestObject");
-        EXPECT_TRUE(meshInfo != nullptr);
-        auto& m4m = meshInfo->meshletsForMesh;
+
+        MeshFlagsCollection meshFlags = MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER;
+        meshFlags.setFlag(MeshFlags::MESHLET_GENERATE);
+        engine->mstore.loadMeshCylinder("TestFile", meshFlags);
+        MeshFile* loaded = engine->mstore.getMeshFileByID("TestFile");
+        GPUMeshInfo* meshInfo = engine->mstore.getGPUMeshInfo(loaded->allMeshes[0].meshIndex);
+        MeshInfoMetadata* meshInfoMeta = engine->mstore.getMeshMetadata(loaded->allMeshes[0].meshIndex);
+
+        EXPECT_TRUE(meshInfo != nullptr && meshInfoMeta != nullptr);
+        EXPECT_TRUE(meshInfoMeta->hasMeshlets());
+        auto& m4m = meshInfoMeta->meshletsForMesh;
 
         // check that we have more triangles and vertices than fit into one single meshlet:
-        EXPECT_TRUE(meshInfo->vertices.size() > GLEXT_MESHLET_VERTEX_COUNT);
-        EXPECT_TRUE(meshInfo->indices.size() / 3 > GLEXT_MESHLET_PRIMITIVE_COUNT);
-        MeshletIn in2{ meshInfo->vertices, meshInfo->indices, GLEXT_MESHLET_PRIMITIVE_COUNT - 1, GLEXT_MESHLET_VERTEX_COUNT, {} };
-        MeshletOut out2{ m4m.meshlets, meshInfo->outMeshletDesc, meshInfo->outLocalIndexPrimitivesBuffer, meshInfo->outGlobalIndexBuffer };
+        EXPECT_TRUE(meshInfoMeta->vertices.size() > GLEXT_MESHLET_VERTEX_COUNT);
+        EXPECT_TRUE(meshInfoMeta->indices.size() / 3 > GLEXT_MESHLET_PRIMITIVE_COUNT);
+        MeshletIn in2{ meshInfoMeta->vertices, meshInfoMeta->indices, GLEXT_MESHLET_PRIMITIVE_COUNT - 1, GLEXT_MESHLET_VERTEX_COUNT, {} };
+        MeshletOut out2{ m4m.meshlets, meshInfoMeta->outMeshletDesc, meshInfoMeta->outLocalIndexPrimitivesBuffer, meshInfoMeta->outGlobalIndexBuffer };
         m4m.calculateTrianglesAndNeighbours(in2);
         EXPECT_TRUE(m4m.verifyGlobalAdjacency(true));
         // check meshlet insertion limits:
@@ -886,14 +893,20 @@ TEST_F(MeshletTest, GreedyAlgorithm) {
         ShadedPathEngine my_engine;
         static ShadedPathEngine* engine = &my_engine;
         minimalEngineInitialization(engine);
-        engine->meshStore.loadMeshCylinder("TestObject", MeshFlagsCollection(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER));
-        MeshInfo* meshInfo = engine->meshStore.getMesh("TestObject");
-        EXPECT_TRUE(meshInfo != nullptr);
-        EXPECT_TRUE(Util::verifyMesh(meshInfo->vertices, meshInfo->indices));
-        auto& m4m = meshInfo->meshletsForMesh;
 
-        MeshletIn in2{ meshInfo->vertices, meshInfo->indices, GLEXT_MESHLET_PRIMITIVE_COUNT - 1, GLEXT_MESHLET_VERTEX_COUNT, {} };
-        MeshletOut out2{ m4m.meshlets, meshInfo->outMeshletDesc, meshInfo->outLocalIndexPrimitivesBuffer, meshInfo->outGlobalIndexBuffer };
+        MeshFlagsCollection meshFlags = MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER;
+        //meshFlags.setFlag(MeshFlags::MESHLET_GENERATE);
+        engine->mstore.loadMeshCylinder("TestFile", meshFlags);
+        MeshFile* loaded = engine->mstore.getMeshFileByID("TestFile");
+        GPUMeshInfo* meshInfo = engine->mstore.getGPUMeshInfo(loaded->allMeshes[0].meshIndex);
+        MeshInfoMetadata* meshInfoMeta = engine->mstore.getMeshMetadata(loaded->allMeshes[0].meshIndex);
+
+        EXPECT_TRUE(meshInfo != nullptr && meshInfoMeta != nullptr);
+        EXPECT_TRUE(Util::verifyMesh(meshInfoMeta->vertices, meshInfoMeta->indices));
+        auto& m4m = meshInfoMeta->meshletsForMesh;
+
+        MeshletIn in2{ meshInfoMeta->vertices, meshInfoMeta->indices, GLEXT_MESHLET_PRIMITIVE_COUNT - 1, GLEXT_MESHLET_VERTEX_COUNT, {} };
+        MeshletOut out2{ m4m.meshlets, meshInfoMeta->outMeshletDesc, meshInfoMeta->outLocalIndexPrimitivesBuffer, meshInfoMeta->outGlobalIndexBuffer };
         m4m.calculateTrianglesAndNeighbours(in2);
         EXPECT_TRUE(m4m.verifyGlobalAdjacency(true));
         //m4m.reset(); // reset usedInMeshlet flags
@@ -904,7 +917,7 @@ TEST_F(MeshletTest, GreedyAlgorithm) {
             EXPECT_FALSE(t.usedInMeshlet); // all triangles should be unused at the start
         }
         m4m.applyMeshletAlgorithmGreedy(in2, out2, true);
-        auto totalTriInMesh = meshInfo->indices.size() / 3;
+        auto totalTriInMesh = meshInfoMeta->indices.size() / 3;
         auto totalTriInMeshlets = 0;
         float maxY = -std::numeric_limits<float>::max();
         for (auto& m : m4m.meshlets) {
@@ -914,7 +927,7 @@ TEST_F(MeshletTest, GreedyAlgorithm) {
             std::vector<uint32_t> indices;
             for (auto& v : m.vertices) {
                 Util::SimpleVertex sv;
-                sv.pos = meshInfo->vertices[v->globalIndex].pos;
+                sv.pos = meshInfoMeta->vertices[v->globalIndex].pos;
                 if (sv.pos.y > maxY) {
                     maxY = sv.pos.y; // remember maximum Y value
                 }
@@ -933,11 +946,11 @@ TEST_F(MeshletTest, GreedyAlgorithm) {
             for (auto& m : m4m.meshlets) {
                 for (auto& t : m.triangles) {
                     auto& v = m.vertices[t.indices[0]];
-                    vec3 p0 = meshInfo->vertices[v->globalIndex].pos;
+                    vec3 p0 = meshInfoMeta->vertices[v->globalIndex].pos;
                     v = m.vertices[t.indices[1]];
-                    vec3 p1 = meshInfo->vertices[v->globalIndex].pos;
+                    vec3 p1 = meshInfoMeta->vertices[v->globalIndex].pos;
                     v = m.vertices[t.indices[2]];
-                    vec3 p2 = meshInfo->vertices[v->globalIndex].pos;
+                    vec3 p2 = meshInfoMeta->vertices[v->globalIndex].pos;
                     if (p0.y == maxY || p1.y == maxY || p2.y == maxY) {
                         // log triangle with max Y value
                         float triHeight = fabs(p0.y - p1.y);
@@ -953,25 +966,6 @@ TEST_F(MeshletTest, GreedyAlgorithm) {
         EXPECT_EQ(totalTriInMesh, m4m.globalTriangles.size());
         EXPECT_EQ(totalTriInMesh, totalTriInMeshlets);
         EXPECT_TRUE(m4m.verifyMeshletAdjacency());
-    }
-}
-
-TEST_F(MeshletTest, StoreCreation) {
-    {
-        ShadedPathEngine my_engine;
-        static ShadedPathEngine* engine = &my_engine;
-        minimalEngineInitialization(engine);
-        engine->meshStore.loadMeshCylinder("TestObject", MeshFlagsCollection(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER));
-        MeshInfo* meshInfo = engine->meshStore.getMesh("TestObject");
-        EXPECT_TRUE(meshInfo != nullptr);
-        // check that we have more triangles and vertices than fit into one single meshlet:
-        EXPECT_TRUE(meshInfo->vertices.size() > GLEXT_MESHLET_VERTEX_COUNT);
-        EXPECT_TRUE(meshInfo->indices.size() / 3 > GLEXT_MESHLET_PRIMITIVE_COUNT);
-        uint32_t meshletFlags =
-            (uint32_t)MeshletFlags::MESHLET_ALG_GREEDY_VERT
-            | (uint32_t)MeshletFlags::MESHLET_SORT;
-        engine->meshStore.calculateMeshlets("TestObject", meshletFlags, GLEXT_MESHLET_VERTEX_COUNT, GLEXT_MESHLET_PRIMITIVE_COUNT - 1);
-        EXPECT_TRUE(meshInfo->meshletsForMesh.meshlets.size() > 0);
     }
 }
 
@@ -1010,14 +1004,16 @@ TEST_F(MeshletTest, MeshletStorageFile) {
         // load mesh with meshlet creation
         MeshFlagsCollection meshFlags = MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER;
         meshFlags.setFlag(MeshFlags::MESHLET_GENERATE);
-        engine->meshStore.loadMeshCylinder("TestObject", meshFlags);
-        MeshInfo* meshInfo = engine->meshStore.getMesh("TestObject");
-        EXPECT_FALSE(meshInfo->meshletStorageFileFound);
+        engine->mstore.loadMeshCylinder("TestObject", meshFlags);
+        MeshFile* loaded = engine->mstore.getMeshFileByID("TestObject");
+        GPUMeshInfo* meshInfo = engine->mstore.getGPUMeshInfo(loaded->allMeshes[0].meshIndex);
+        MeshInfoMetadata* meshInfoMeta = engine->mstore.getMeshMetadata(loaded->allMeshes[0].meshIndex);
+        EXPECT_FALSE(meshInfoMeta->meshletStorageFileFound);
 
-        EXPECT_TRUE(meshInfo->meshletsForMesh.meshlets.size() > 0);
+        EXPECT_TRUE(meshInfoMeta->meshletsForMesh.meshlets.size() > 0);
 
         // call the write method:
-        EXPECT_TRUE(engine->meshStore.writeMeshletStorageFile("TestObject", "TestObject"));
+        EXPECT_TRUE(engine->mstore.writeMeshletStorageFile(loaded));
         // assert that file now exists:
         EXPECT_TRUE(std::filesystem::exists(meshlet_path));
         // assert that file has size >= 16 bytes (file type identifier)
@@ -1025,15 +1021,16 @@ TEST_F(MeshletTest, MeshletStorageFile) {
         EXPECT_TRUE(fsize >= 16);
 
         // load save file again:
-        EXPECT_TRUE(engine->meshStore.loadMeshletStorageFile("TestObject", "TestObject"));
-        meshInfo = engine->meshStore.getMesh("TestObject");
+        EXPECT_TRUE(engine->mstore.loadMeshletStorageFile(loaded));
+        meshInfo = engine->mstore.getGPUMeshInfo(loaded->allMeshes[0].meshIndex);
 
         // generate 2nd mesh and compare:
-        engine->meshStore.loadMeshCylinder("TestObject2", meshFlags);
-        MeshInfo* meshInfo2 = engine->meshStore.getMesh("TestObject2");
-        EXPECT_EQ(meshInfo2->outMeshletDesc.size(), meshInfo->outMeshletDesc.size());
-        EXPECT_EQ(meshInfo2->outLocalIndexPrimitivesBuffer.size(), meshInfo->outLocalIndexPrimitivesBuffer.size());
-        EXPECT_EQ(meshInfo2->outGlobalIndexBuffer.size(), meshInfo->outGlobalIndexBuffer.size());
+        engine->mstore.loadMeshCylinder("TestObject2", meshFlags);
+        MeshFile* loaded2 = engine->mstore.getMeshFileByID("TestObject2");
+        MeshInfoMetadata* meshInfoMeta2 = engine->mstore.getMeshMetadata(loaded2->allMeshes[0].meshIndex);
+        EXPECT_EQ(meshInfoMeta2->outMeshletDesc.size(), meshInfoMeta->outMeshletDesc.size());
+        EXPECT_EQ(meshInfoMeta2->outLocalIndexPrimitivesBuffer.size(), meshInfoMeta->outLocalIndexPrimitivesBuffer.size());
+        EXPECT_EQ(meshInfoMeta2->outGlobalIndexBuffer.size(), meshInfoMeta->outGlobalIndexBuffer.size());
     }
 }
 

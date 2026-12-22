@@ -291,7 +291,6 @@ public:
     std::array<FrameResources, 2> frameInfos; // only 2 frame infos needed for alternating during draw calls, initialized in initGlobal()
 public:
     TextureStore textureStore;
-    MeshStore meshStore;
     MStore mstore;
     Sound sound;
 
