@@ -1,7 +1,7 @@
 #pragma once
 
 // simple app only rendering lines with LineShader
-class LineApp : ShadedPathApplication, public AppSupport
+class LineApp : public ShadedPathApplication, public AppSupport
 {
 public:
     void run(ContinuationInfo* cont) override;

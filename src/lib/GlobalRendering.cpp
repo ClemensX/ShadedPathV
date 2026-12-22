@@ -1072,15 +1072,21 @@ void GlobalRendering::createCubeMapFrom2dTexture(string textureName2d, string te
     endSingleTimeCommandsIdle(cmd);
 
     ::TextureInfo* texture = engine->textureStore.createTextureSlot(textureNameCube);
+    // after creating a texture slot we HAVE TO reload texture pointers as they might have been moved to make room...
+    twoD = engine->textureStore.getTexture(textureName2d);
+
     // copy base ktx texture fields and the adapt for new cube map:
     texture->vulkanTexture = twoD->vulkanTexture;
     texture->vulkanTexture.deviceMemory = nullptr;
     texture->vulkanTexture.layerCount = 6;
+    texture->vulkanTexture.imageFormat = twoD->vulkanTexture.imageFormat;
     texture->vulkanTexture.image = attachment.image;
     texture->vulkanTexture.viewType = VK_IMAGE_VIEW_TYPE_CUBE;
     texture->vulkanTexture.deviceMemory = attachment.memory;
+    texture->vulkanTexture.levelCount = twoD->vulkanTexture.levelCount;
     texture->isKtxCreated = false;
     texture->imageView = createImageViewCube(texture->vulkanTexture.image, texture->vulkanTexture.imageFormat, VK_IMAGE_ASPECT_COLOR_BIT, texture->vulkanTexture.levelCount);
+    texture->hash = twoD->hash + 1; // probably not needed, but we don't want the hash to be the same a s for the 2d texture, so we just add 1 to it
     engine->textureStore.setTextureActive(textureNameCube, true);
     //texture->available = true;
 }

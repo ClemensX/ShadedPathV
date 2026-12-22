@@ -2,7 +2,7 @@
 
 #include "ShadedPathEngine.h"
 // generate a landscape using Spatial2D::diamondSquare()
-class LandscapeGenerator : ShadedPathApplication, public AppSupport
+class LandscapeGenerator : public ShadedPathApplication, public AppSupport
 {
 public:
     void run(ContinuationInfo* cont) override;

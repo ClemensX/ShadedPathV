@@ -95,6 +95,8 @@ void Rocks::init() {
     //engine->meshStore.loadMesh("granite_rock_auto_lod_cmp.glb", "LogoBox", meshFlags); alterObjectCoords = true;
     MeshInfoIndex meshIndexRock = loaded->mainMeshes[0].meshIndex;
     object = engine->mstore.addObject(meshIndexRock, vec3(-0.2f, 0.2f, 0.2f), meshFlags, LOD_CATEGORY_GENERAL);
+    mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+    engine->mstore.prepareGPUModels(object, baseTransform);
 
     if (alterObjectCoords) {
         // turn upside down
@@ -112,8 +114,7 @@ void Rocks::init() {
         scale = 1.0f;
         object->scale = vec3(scale);
     }
-
-    mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+    // redo model preparation after scaling:
     engine->mstore.prepareGPUModels(object, baseTransform);
 
     // 2 square km world size
