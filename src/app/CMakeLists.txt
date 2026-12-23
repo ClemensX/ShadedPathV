@@ -9,9 +9,9 @@ file(GLOB VULKAN_SHADERS
   ${ShaderFolder}/genbrdflut.frag
   ${ShaderFolder}/line.vert
   ${ShaderFolder}/line.frag
-  ${ShaderFolder}/pbr2.frag
-  ${ShaderFolder}/pbr2.task
-  ${ShaderFolder}/pbr2.mesh
+  ${ShaderFolder}/pbr.frag
+  ${ShaderFolder}/pbr.task
+  ${ShaderFolder}/pbr.mesh
   ${ShaderFolder}/triangle.vert
   ${ShaderFolder}/triangle.frag
   ${ShaderFolder}/filtercube.vert
@@ -22,10 +22,10 @@ file(GLOB VULKAN_SHADERS
 
 # Define dependencies for each shader file
 set(SHADER_DEPENDENCIES
-  "${ShaderFolder}/pbr2.frag|${ShaderFolder}/pbr_mesh_common2.glsl"
-  "${ShaderFolder}/pbr2.task|${ShaderFolder}/pbr_mesh_common2.glsl"
-  "${ShaderFolder}/pbr2.mesh|${ShaderFolder}/pbr_mesh_common2.glsl"
-  "${ShaderFolder}/test.task|${ShaderFolder}/pbr_mesh_common2.glsl"
+  "${ShaderFolder}/pbr.frag|${ShaderFolder}/pbr_mesh_common.glsl"
+  "${ShaderFolder}/pbr.task|${ShaderFolder}/pbr_mesh_common.glsl"
+  "${ShaderFolder}/pbr.mesh|${ShaderFolder}/pbr_mesh_common.glsl"
+  "${ShaderFolder}/test.task|${ShaderFolder}/pbr_mesh_common.glsl"
 )
 
 # Function to get dependencies for a shader file

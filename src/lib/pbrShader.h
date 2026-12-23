@@ -408,7 +408,7 @@ public:
 	VkDeviceMemory stagingBufferMemory = nullptr;
 private:
 	// record draw command for one primitive of one object
-	void recordDrawCommandInternal2(VkCommandBuffer& commandBuffer, FrameResources& tr, GPUMeshInfo* meshInfo, SceneObject* obj, bool isRightEye = false, bool update = false);
+	void recordDrawCommandInternal(VkCommandBuffer& commandBuffer, FrameResources& tr, GPUMeshInfo* meshInfo, SceneObject* obj, bool isRightEye = false, bool update = false);
 	PBRShader* pbrShader = nullptr;
 	VulkanResources* vulkanResources = nullptr;
 	std::string name;

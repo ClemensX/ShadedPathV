@@ -1,5 +1,5 @@
 // support structures for mesh handling
-// has to be similar to GPU side sructures in pbr_mesh_common2.glsl
+// has to be similar to GPU side sructures in pbr_mesh_common.glsl
 #pragma once
 
 struct KHRTextureTransform {

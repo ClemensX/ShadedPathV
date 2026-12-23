@@ -9,9 +9,9 @@ void PBRShader::init(ShadedPathEngine& engine, ShaderState& shaderState)
 
 	// create shader modules
 	//taskShaderModule = resources.createShaderModule("test.task.spv");
-	taskShaderModule = resources.createShaderModule("pbr2.task.spv");
-	meshShaderModule = resources.createShaderModule("pbr2.mesh.spv");
-	fragShaderModule = resources.createShaderModule("pbr2.frag.spv");
+	taskShaderModule = resources.createShaderModule("pbr.task.spv");
+	meshShaderModule = resources.createShaderModule("pbr.mesh.spv");
+	fragShaderModule = resources.createShaderModule("pbr.frag.spv");
 
 	// descriptor set (dynamic UBO - one large set, bind one for each object during command creation)
 	resources.createDescriptorSetResources(descriptorSetLayout, descriptorPool, this, 1);
@@ -447,10 +447,10 @@ void PBRSubShader::uploadToGPU(FrameResources& tr, PBRShader::UniformBufferObjec
 	}
 }
 
-void PBRSubShader::recordDrawCommandInternal2(VkCommandBuffer& commandBuffer, FrameResources& tr, GPUMeshInfo* meshInfo, SceneObject* obj, bool isRightEye, bool update)
+void PBRSubShader::recordDrawCommandInternal(VkCommandBuffer& commandBuffer, FrameResources& tr, GPUMeshInfo* meshInfo, SceneObject* obj, bool isRightEye, bool update)
 {
 	// be sure to push model index, not mesh index!!
-    ModelIndex modelIndex = engine->mstore.getModelIndexForMesh(obj, meshInfo->index);
+	ModelIndex modelIndex = engine->mstore.getModelIndexForMesh(obj, meshInfo->index);
     assert(modelIndex.isValid());
 	pbrShader->drawPush.objectNum = modelIndex.raw();
     pbrShader->drawPush.isMovingObject = obj->flags.hasFlag(MeshFlags::RENDER_TYPE_MOVING) ? 1 : 0;
@@ -503,12 +503,12 @@ void PBRSubShader::recordDrawCommand(VkCommandBuffer& commandBuffer, FrameResour
 {
 	GPUModel* model = engine->mstore.getGPUModel(obj);
 	GPUMeshInfo* mesh = engine->mstore.getGPUMeshInfo(model->meshNumber);
-	recordDrawCommandInternal2(commandBuffer, fr, mesh, obj, isRightEye, update);
+	recordDrawCommandInternal(commandBuffer, fr, mesh, obj, isRightEye, update);
 	MeshInfoIndex next = mesh->next;
-    while (next.isValid()) {
-        GPUMeshInfo* nextMesh = engine->mstore.getGPUMeshInfo(next);
-        recordDrawCommandInternal2(commandBuffer, fr, nextMesh, obj, isRightEye, update);
-        next = nextMesh->next;
+	while (next.isValid()) {
+		GPUMeshInfo* nextMesh = engine->mstore.getGPUMeshInfo(next);
+		recordDrawCommandInternal(commandBuffer, fr, nextMesh, obj, isRightEye, update);
+		next = nextMesh->next;
     }
 
 	//   MeshInfo* meshInfo = obj->mesh;

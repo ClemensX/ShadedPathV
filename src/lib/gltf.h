@@ -15,7 +15,7 @@ public:
 
 	void init(ShadedPathEngine* e);
 	// load model and prepare for PBR rendering
-	void load2(const unsigned char* data, int size, std::string filename);
+	void load(const unsigned char* data, int size, std::string filename);
 	// used for hook into tinygltf image loading:
 	struct gltfUserData {
 		ShadedPathEngine* engine = nullptr;
@@ -39,7 +39,7 @@ public:
 	}
 private:
 	// new load model from data pointer. Image data will also be parsed with results in global texture store
-	void loadModel2(tinygltf::Model& model, const unsigned char* data, int size, std::string filename);
+	void loadModel(tinygltf::Model& model, const unsigned char* data, int size, std::string filename);
 	// copy model vertices and indices into vectors
     // index buffer will be 32 bit wide in all cases (VK_INDEX_TYPE_UINT32)
 	// load vertices core:

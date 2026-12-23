@@ -43,13 +43,13 @@ int mainOne(int argc, char* argv[])
     //LandscapeDemo app; // vr ok
     //Incoming app;
     //LandscapeGenerator app; // vr ok with limited support
-    Loader app;
+    //Loader app;
     //Rocks app;
     //Forest app;
     //glbLodMerger app; // vr not supported
     //LODEditor app;
 
-    //SceneEditor app;
+    SceneEditor app;
 
     Log("main() start!\n");
     if (app.isCLITool) {

@@ -88,7 +88,7 @@ MeshFile* MStore::loadMesh(std::string filename, std::string id, MeshFlagsCollec
     
 	auto meshNumStart = engine->globalRendering.gpuMemory.getElementCount(BufferType::MeshInfos);
 	string fileOrPath = (path) ? path.value() : filename;
-	gltf.load2((const unsigned char*)file_buffer.data(), (int)file_buffer.size(), fileOrPath);
+	gltf.load((const unsigned char*)file_buffer.data(), (int)file_buffer.size(), fileOrPath);
 	auto meshNumCount = engine->globalRendering.gpuMemory.getElementCount(BufferType::MeshInfos) - meshNumStart;
     Log("MStore::loadMesh: Loaded " << meshNumCount << " Meshes from file: " << filename << "\n");
  

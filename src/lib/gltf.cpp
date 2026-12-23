@@ -186,7 +186,7 @@ bool LoadImageDataKTX2(Image* image, const int image_idx, std::string* err,
 	return true;
 }
 
-void glTF::loadModel2(Model& model, const unsigned char* data, int size, string filename)
+void glTF::loadModel(Model& model, const unsigned char* data, int size, string filename)
 {
 	TinyGLTF loader;
 	string err;
@@ -308,7 +308,7 @@ static void ApplyTransformToMeshUVChannel(std::vector<PBRShader::Vertex>& verts,
 }
 
 // apply transform found in material to all meshes that use this material. Make sure we have no duplicate transforms applied to the same mesh (e.g., if multiple materials reference the same texture with different transforms)
-static void ApplyTransformToMeshUVChannel2(MaterialIndex matIndex, vector<GPUMeshInfo>& gpuMeshInfos, vector<MeshInfoMetadata>& gpuMeshMetadata, vector<bool>& khrTextureTransformApplied, int uvSet, const KHRTextureTransform& t) {
+static void ApplyTransformToMeshesUVChannel(MaterialIndex matIndex, vector<GPUMeshInfo>& gpuMeshInfos, vector<MeshInfoMetadata>& gpuMeshMetadata, vector<bool>& khrTextureTransformApplied, int uvSet, const KHRTextureTransform& t) {
 	if (!t.present) return;
 	if (uvSet < 0) return;
 
@@ -721,11 +721,11 @@ glm::mat4 glTF::collectBaseTransform(tinygltf::Model& model, int gltfMeshIndex)
 }
 
 // new gltf parser
-void glTF::load2(const unsigned char* data, int size, string filename)
+void glTF::load(const unsigned char* data, int size, string filename)
 {
 	Model model;
 	// parse full gltf file with all meshes and textures. Textures are already pre-loaded into texture store
-	loadModel2(model, data, size, filename);
+	loadModel(model, data, size, filename);
 	parseGltfModel(model);
 }
 
@@ -959,13 +959,13 @@ void glTF::parseGltfModel(tinygltf::Model& model)
         MaterialIndex materialIndex{ static_cast<uint32_t>(matIndex) };
 
 		if (perSet[0].has_value()) {
-            //Error("WARNING: KHR_texture_transform detected for UV set 0 in material " + mat.name + ". This is not supported in the current implementation. Please bake the transform into the texture or vertex data before loading.");
-			ApplyTransformToMeshUVChannel2(materialIndex, gpuMeshInfos, gpuMeshMetadata, khrTextureTransformApplied, 0, perSet[0].value());
+			//Error("WARNING: KHR_texture_transform detected for UV set 0 in material " + mat.name + ". This is not supported in the current implementation. Please bake the transform into the texture or vertex data before loading.");
+			ApplyTransformToMeshesUVChannel(materialIndex, gpuMeshInfos, gpuMeshMetadata, khrTextureTransformApplied, 0, perSet[0].value());
 		}
 		if (perSet[1].has_value()) {
 			//Error("WARNING: KHR_texture_transform detected for UV set 1 in material " + mat.name + ". This is not supported in the current implementation. Please bake the transform into the texture or vertex data before loading.");
 			//ApplyTransformToMeshUVChannel(mesh->vertices, 1, perSet[1].value());
-			ApplyTransformToMeshUVChannel2(materialIndex, gpuMeshInfos, gpuMeshMetadata, khrTextureTransformApplied, 1, perSet[1].value());
+			ApplyTransformToMeshesUVChannel(materialIndex, gpuMeshInfos, gpuMeshMetadata, khrTextureTransformApplied, 1, perSet[1].value());
 		}
         //gpuMat.perSet[0] = perSet[0];
         //gpuMat.perSet[1] = perSet[1];

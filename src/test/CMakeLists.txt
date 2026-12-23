@@ -9,8 +9,9 @@ file(GLOB VULKAN_SHADERS
   ${ShaderFolder}/genbrdflut.frag
   ${ShaderFolder}/line.vert
   ${ShaderFolder}/line.frag
-  ${ShaderFolder}/pbr.vert
   ${ShaderFolder}/pbr.frag
+  ${ShaderFolder}/pbr.task
+  ${ShaderFolder}/pbr.mesh
   ${ShaderFolder}/triangle.vert
   ${ShaderFolder}/triangle.frag
 )

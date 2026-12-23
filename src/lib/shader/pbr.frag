@@ -11,7 +11,7 @@
 
 #include "common_cpp_shader.h"
 //#include "shadermaterial.glsl"
-#include "pbr_mesh_common2.glsl"
+#include "pbr_mesh_common.glsl"
 
 layout(location = 0) flat in PBRVertexOutFlat inVertFlat;
 layout(location = 1) in PBRVertexOut inVert; // flat removed
