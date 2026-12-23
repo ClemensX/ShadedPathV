@@ -930,7 +930,7 @@ MeshInfoIndex MStore::createMeshFromVertsAndIndices(std::string id, std::vector<
 	meshInfo.material = MaterialIndex{ static_cast<uint32_t>(0) }; // will be updated later when added to global buffers
 
 	// for generated meshes we have to fix file indexes (usually done in gltf parsing):
-	meshMeta.meshFileIndex = 0;
+	meshMeta.meshFileIndex = static_cast<uint32_t>(meshFiles.size());
 	engine->mstore.addToGlobalBuffers(gpuMeshInfos, gpuMeshMetadata, gpuMaterialInfos, gpuMaterialMetadata);
 
     // we know we added one mesh, so index is the latest mesh index in the global buffer:
