@@ -554,31 +554,6 @@ void glTF::loadVerticesCore(tinygltf::Model& model, std::vector<PBRShader::Verte
 	assert(indexBuffer.size() % 3 == 0); // Ensure triangles
 }
 
-void glTF::loadVertices(tinygltf::Model& model, MeshInfo* mesh, std::vector<PBRShader::Vertex>& verts, std::vector<uint32_t>& indexBuffer, int gltfMeshIndex, int primitiveIndex) {
-	assert(mesh->gltfMeshIndex >= 0);
-    assert(mesh->gltfMeshIndex == gltfMeshIndex);
-    // primitive index must be valid
-    assert(primitiveIndex >= 0);
-
-	if (model.meshes.size() > 0) {
-		const tinygltf::Mesh& gltfMesh = model.meshes[gltfMeshIndex];
-        if (gltfMesh.primitives.size() > 0) {
-            if (primitiveIndex < 0 || primitiveIndex >= (int)gltfMesh.primitives.size()) {
-                Error("primitiveIndex out of range in loadVertices");
-            }
-            const tinygltf::Primitive& primitive = gltfMesh.primitives[primitiveIndex];
-			loadVerticesCore(model, verts, indexBuffer, gltfMeshIndex, primitiveIndex);
-
-			if (mesh->flags.hasFlag(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER)) {
-				// Flip winding order
-				for (size_t i = 0; i < indexBuffer.size(); i += 3) {
-					std::swap(indexBuffer[i], indexBuffer[i + 2]);
-				}
-			}
-		}
-	}
-}
-
 // determine data pointer and stride for gltf texture and store in our TextureInfo
 void getUVCoordinates(tinygltf::Model& model, tinygltf::Primitive& primitive, ::TextureInfo* texInfo, string selector) {
 	const tinygltf::Accessor& uvAccessor = model.accessors[primitive.attributes.find(selector)->second];
@@ -595,14 +570,6 @@ void getTextureUVCoordinates(tinygltf::Model& model, tinygltf::Primitive& primit
 }
 
 // public methods
-
-void glTF::loadVertices(const unsigned char* data, int size, MeshInfo* mesh, vector<PBRShader::Vertex>& verts, vector<uint32_t> &indexBuffer, string filename)
-{
-    Error("glTF::loadVertices from memory not supported anymore, use full load()");
-	Model model;
-    loadVertices(model, mesh, verts, indexBuffer, 0, 0);
-}
-
 
 static glm::mat4 BuildLocalNodeMatrix(const tinygltf::Node& node) {
 	// glTF spec:
@@ -751,24 +718,6 @@ glm::mat4 glTF::collectBaseTransform(tinygltf::Model& model, int gltfMeshIndex)
 		world = world * BuildLocalNodeMatrix(model.nodes[*it]);
 	}
 	return world;
-}
-
-void glTF::collectBaseTransform(tinygltf::Model& model, MeshInfo* mesh)
-{
-	// Compute world matrix for the node referencing this mesh.
-	glm::mat4 world = ComputeWorldMatrixForMesh(model, mesh->gltfMeshIndex);
-
-	// Store for reference (if other systems still expect baseTransform).
-	mesh->baseTransform = world;
-
-	// Bake into vertex data.
-	if (!mesh->vertices.empty()) {
-		//BakeWorldTransformIntoVertices(world, mesh->vertices);
-	}
-
-	// After baking, downstream code should treat mesh->baseTransform as already applied.
-	// If desired, uncomment the next line to neutralize further usage:
-	// mesh->baseTransform = glm::mat4(1.0f);
 }
 
 // new gltf parser

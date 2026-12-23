@@ -570,19 +570,6 @@ TextureInfo* TextureStore::createTextureSlot(string textureName)
 	return internalCreateTextureSlot(textureName);
 }
 
-TextureInfo* TextureStore::createTextureSlotForMesh(MeshInfo* mesh, int index)
-{
-	stringstream idss;
-	assert(index < maxTextures);
-	idss << mesh->id << index;
-	// make sure we do not already have this texture stored:
-	string id = idss.str();
-	if (findTextureById(id) != nullptr) {
-		Error("texture already loded");
-	}
-	return internalCreateTextureSlot(id);
-}
-
 TextureInfo* TextureStore::internalCreateTextureSlot(string id)
 {
 	TextureInfo initialTexture;  // only used to initialize struct in texture store - do not access this after assignment to store

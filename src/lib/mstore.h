@@ -1,12 +1,6 @@
 // new mesh store
 
 #pragma once
-struct MInfo {
-	int index;
-	int lodLevel; // LOD level of this mesh
-	MeshFlagsCollection flags; // flags for this mesh
-    bool available = false; // whether the mesh is available (loaded)
-};
 
 class MStore : public EngineParticipant {
 public:

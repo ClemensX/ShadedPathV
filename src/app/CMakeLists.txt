@@ -9,10 +9,6 @@ file(GLOB VULKAN_SHADERS
   ${ShaderFolder}/genbrdflut.frag
   ${ShaderFolder}/line.vert
   ${ShaderFolder}/line.frag
-  ${ShaderFolder}/pbr.vert
-  ${ShaderFolder}/pbr.frag
-  ${ShaderFolder}/pbr.task
-  ${ShaderFolder}/pbr.mesh
   ${ShaderFolder}/pbr2.frag
   ${ShaderFolder}/pbr2.task
   ${ShaderFolder}/pbr2.mesh
@@ -26,18 +22,10 @@ file(GLOB VULKAN_SHADERS
 
 # Define dependencies for each shader file
 set(SHADER_DEPENDENCIES
-  "${ShaderFolder}/pbr.vert|${ShaderFolder}/shadermaterial.glsl"
-  "${ShaderFolder}/pbr.vert|${ShaderFolder}/srgbtolinear.glsl"
-  "${ShaderFolder}/pbr.vert|${ShaderFolder}/tonemapping.glsl"
-  "${ShaderFolder}/pbr.vert|${ShaderFolder}/pbr_mesh_common.glsl"
-  "${ShaderFolder}/pbr.frag|${ShaderFolder}/pbr_mesh_common.glsl"
-  "${ShaderFolder}/pbr.task|${ShaderFolder}/pbr_mesh_common.glsl"
-  "${ShaderFolder}/pbr.mesh|${ShaderFolder}/pbr_mesh_common.glsl"
   "${ShaderFolder}/pbr2.frag|${ShaderFolder}/pbr_mesh_common2.glsl"
   "${ShaderFolder}/pbr2.task|${ShaderFolder}/pbr_mesh_common2.glsl"
   "${ShaderFolder}/pbr2.mesh|${ShaderFolder}/pbr_mesh_common2.glsl"
   "${ShaderFolder}/test.task|${ShaderFolder}/pbr_mesh_common2.glsl"
-  "${ShaderFolder}/pbr.mesh|${ShaderFolder}/debug_colors.glsl"
 )
 
 # Function to get dependencies for a shader file

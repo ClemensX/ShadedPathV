@@ -64,15 +64,6 @@ void PBRShader::initialUpload(bool listUploadedMeshes)
 	engine->globalRendering.gpuMemory.flushAllBuffers();
 }
 
-void PBRShader::fillTextureIndexesFromMesh(PBRTextureIndexes& ind, MeshInfo* mesh)
-{
-	ind.baseColor = mesh->baseColorTexture ? mesh->baseColorTexture->index : -1;
-	ind.metallicRoughness = mesh->metallicRoughnessTexture ? mesh->metallicRoughnessTexture->index : -1;
-	ind.normal = mesh->normalTexture ? mesh->normalTexture->index : -1;
-	ind.occlusion = mesh->occlusionTexture ? mesh->occlusionTexture->index : -1;
-	ind.emissive = mesh->emissiveTexture ? mesh->emissiveTexture->index : -1;
-}
-
 bool PBRShader::checkFrameParamsSetup() const
 {
 	TextureInfo* tiBrdflut = engine->textureStore.findTextureById(engine->textureStore.BRDFLUT_TEXTURE_ID);

@@ -121,8 +121,6 @@ public:
 	::TextureInfo* getTextureByIndex(uint32_t index);
 	// create texture slot for named texture
 	::TextureInfo* createTextureSlot(std::string id);
-	// create texture id and slot for mesh texture with index
-	::TextureInfo* createTextureSlotForMesh(MeshInfo* mesh, int index);
 	// parse texture data during gltf parsing. create a KTX texture from memory and store into mesh
 	void createKTXFromMemory(const unsigned char* data, int size, ktxTexture** ktxTex);
 	// create textures ready to be used in shader code. Either normal textures (VK_IMAGE_TYPE_2D) of cube maps (VK_IMAGE_VIEW_TYPE_CUBE).

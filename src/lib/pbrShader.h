@@ -254,7 +254,6 @@ public:
 	// per frame update of UBOs / MVPs
 	void uploadToGPU(FrameResources& tr, UniformBufferObject& ubo, UniformBufferObject& ubo2); // TODO automate handling of 2nd UBO
 
-	void fillTextureIndexesFromMesh(PBRTextureIndexes& ind, MeshInfo* mesh);
 	struct LightSource {
 		glm::vec3 color = glm::vec3(1.0f);
 		glm::vec3 position = glm::vec3(75.0f, 40.0f, 0.0f);

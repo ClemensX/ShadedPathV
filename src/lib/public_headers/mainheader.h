@@ -342,7 +342,6 @@ double static const PI_quarter = PI / 4.0;
 #include "pbrShader.h"
 #include "CubeShader.h"
 #include "BillboardShader.h"
-#include "TerrainShader.h"
 #include "gltf.h"
 #include "Object.h"
 #include "meshInfoMetadata.h"

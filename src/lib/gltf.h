@@ -14,8 +14,6 @@ public:
 	inline static const std::string BASE_COLOR_TEXTURE = "baseColorTexture";
 
 	void init(ShadedPathEngine* e);
-	// only load vertex and index info from model. Useful for wireframe rendering
-	void loadVertices(const unsigned char* data, int size, MeshInfo* mesh, std::vector<PBRShader::Vertex>& verts, std::vector<uint32_t>& indexBuffer, std::string filename);
 	// load model and prepare for PBR rendering
 	void load2(const unsigned char* data, int size, std::string filename);
 	// used for hook into tinygltf image loading:
@@ -44,12 +42,8 @@ private:
 	void loadModel2(tinygltf::Model& model, const unsigned char* data, int size, std::string filename);
 	// copy model vertices and indices into vectors
     // index buffer will be 32 bit wide in all cases (VK_INDEX_TYPE_UINT32)
-    // now supports selecting a specific primitive within a glTF mesh
-    void loadVertices(tinygltf::Model& model, MeshInfo* mesh, std::vector<PBRShader::Vertex>& verts, std::vector<uint32_t>& indexBuffer, int gltfMeshIndex, int primitiveIndex);
 	// load vertices core:
     void loadVerticesCore(tinygltf::Model& model, std::vector<PBRShader::Vertex>& verts, std::vector<uint32_t>& indexBuffer, int gltfMeshIndex, int primitiveIndex);
-	// collect scale and rotation info from gltf nodes hierarchy and store in MeshInfo
-	void collectBaseTransform(tinygltf::Model& model, MeshInfo *mesh);
 	glm::mat4 collectBaseTransform(tinygltf::Model& model, int gltfMeshIndex);
 	ShadedPathEngine* engine = nullptr;
 

@@ -73,16 +73,9 @@ public:
     static float getMaxCubeViewDistanceFromFarPlane(float f) {
         return sqrt((f * f) / 3.0f);
     }
-    // calculate standard model to world transform matrix from position, scale and rotation. Be careful: this does not take base mesh transform into account!
-    static void calculateStandardModelTransform(glm::mat4& modelToWorld, glm::vec3 position, glm::vec3 scale, glm::vec3 rotation);
-    // recalculate bounding box, call this after resizing an object, make sure to pass object BB, not from the mesh!
-    static void recalculateBoundingBox(glm::mat4 toWorld, BoundingBox& box);
-    // extract the 8 corner vertices from a BB
-    static void extractBoundingBoxCorners(BoundingBox& box, BoundingBoxCorners& corners);
     // calculate bounding box to world coords into corners
     static void calculateBoundingBox(glm::mat4 toWorld, BoundingBox& box, BoundingBoxCorners& corners);
     static void drawBoundingBox(std::vector<LineDef>& boxes, BoundingBox& box, BoundingBoxCorners& boundingBoxCorners, glm::mat4 modelToWorld, glm::vec4 color);
-    static void drawBoxFromAxes(std::vector<LineDef>& boxes, glm::vec3* axes);
     static void drawMeshAsLines(std::vector<LineDef>& lines, const std::vector<PBRVertex>& vertices, const std::vector<uint32_t>& indices, glm::vec4 color = Colors::White, glm::mat4 modelToWorld = glm::mat4(1.0f));
     static void printCStringList(std::vector<const char*>& exts) {
         for (uint32_t i = 0; i < exts.size(); i++) {

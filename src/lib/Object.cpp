@@ -16,25 +16,6 @@ static bool ok_meshid_long_format(const std::string& nom) {
 	return std::regex_match(nom, re);
 }
 
-void MeshInfo::getBoundingBox(BoundingBox& box)
-{
-	if (boundingBoxAlreadySet) {
-		box = boundingBox;
-		return;
-	}
-	// iterate through vertices and find min/max:
-	for (auto& v : this->vertices) {
-		if (v.pos.x < box.min.x) box.min.x = v.pos.x;
-		if (v.pos.y < box.min.y) box.min.y = v.pos.y;
-		if (v.pos.z < box.min.z) box.min.z = v.pos.z;
-		if (v.pos.x > box.max.x) box.max.x = v.pos.x;
-		if (v.pos.y > box.max.y) box.max.y = v.pos.y;
-		if (v.pos.z > box.max.z) box.max.z = v.pos.z;
-	}
-	boundingBox = box;
-	boundingBoxAlreadySet = true;
-}
-
 void MeshletsForMesh::verifyGlobalAdjacencyLog(bool runO2BigTest) const
 {
     verifyGlobalAdjacency(runO2BigTest, true);
