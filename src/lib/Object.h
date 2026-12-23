@@ -3,7 +3,6 @@
 // forward declarations
 class Util;
 struct SoundDef;
-struct MeshInfo;
 
 // store vertex relashionships for the whole mesh
 struct GlobalMeshletVertex {
@@ -150,83 +149,6 @@ public:
     }
 };
 
-// all meshes loaded from one gltf file. Textures are maintained here, meshes are contained
-struct MeshCollection {
-	std::string id;
-	std::string filename;
-	bool available = false; // true if this object is ready for use in shader code
-	//std::vector<ktxTexture*> textureParseInfo;
-	std::vector<::TextureInfo*> textureInfos;
-	size_t index;
-    LodPrimitiveMap primMap; // map of collection mesh indices per LOD / primitive
-    void fillPrimitiveMap();
-    void logLodMeshes() const;
-    // get meshInfo by LOD and primitive index, nullptr if not found.
-    // requires fillPrimitiveMap() to be called first.
-    MeshInfo* getMeshInfo(int lod, int primitive);
-private:
-	// keep representation private so we can change it later
-	std::vector<MeshInfo*> meshInfos_;
-
-public:
-	MeshFlagsCollection flags;
-
-	// --- basic accessors ---
-	using iterator = std::vector<MeshInfo*>::iterator;
-	using const_iterator = std::vector<MeshInfo*>::const_iterator;
-
-	iterator begin() noexcept { return meshInfos_.begin(); }
-	iterator end() noexcept { return meshInfos_.end(); }
-	const_iterator begin() const noexcept { return meshInfos_.begin(); }
-	const_iterator end() const noexcept { return meshInfos_.end(); }
-	const_iterator cbegin() const noexcept { return meshInfos_.cbegin(); }
-	const_iterator cend() const noexcept { return meshInfos_.cend(); }
-
-	size_t meshCount() const noexcept { return meshInfos_.size(); }
-
-	// add/remove helper used by MeshStore::initMeshInfo
-	void pushMeshInfo(MeshInfo* mi) { meshInfos_.push_back(mi); }
-	void clearMeshInfos() { meshInfos_.clear(); }
-	void overwriteMeshInfoAt(size_t i, MeshInfo* mi) {
-		if (i < meshInfos_.size()) {
-			meshInfos_[i] = mi;
-		}
-    }
-
-	// safe indexed access (returns nullptr if out of range)
-	MeshInfo* getMeshInfoAt(size_t i) noexcept {
-		return (i < meshInfos_.size()) ? meshInfos_[i] : nullptr;
-	}
-	const MeshInfo* getMeshInfoAt(size_t i) const noexcept {
-		return (i < meshInfos_.size()) ? meshInfos_[i] : nullptr;
-	}
-
-	// --- filtered helpers for major (non-additional) meshes ---
-	// returns a vector copy; cheap for low counts, simple to use
-	std::vector<MeshInfo*> getMajorMeshes() const;
-
-	// templated visitor for all meshes
-	template<typename Fn>
-	void forEachMesh(Fn&& fn) {
-		for (auto* m : meshInfos_) {
-			if (m) fn(m);
-		}
-	}
-
-	// templated visitor for primary (non-additional) meshes
-	// defined out-of-line below, after MeshInfo is a complete type (m->isAdditionalPrimitive() is non-dependent,
-	// so strict two-phase lookup (clang/gcc) requires the complete type at definition point, unlike MSVC)
-	template<typename Fn>
-	void forEachMajorMesh(Fn&& fn);
-
-	// optional: C++20 lazy view (caller must #include <ranges> and use auto view = coll.majorMeshView(); for(auto *m : view) ...)
-#ifdef __cpp_lib_ranges
-	auto majorMeshView() const;
-#endif
-};
-
-enum class Axis { X, Y, Z };
-
 // Lexicographical comparison for glm::vec3
 inline bool lessVec3(const glm::vec3& a, const glm::vec3& b) {
 	if (a.x != b.x) return a.x < b.x;
@@ -365,14 +287,6 @@ struct MeshInfo
         return flags.hasFlag(MeshFlags::MESH_TYPE_LOD);
     }
 };
-typedef MeshInfo* ObjectID;
-
-template<typename Fn>
-void MeshCollection::forEachMajorMesh(Fn&& fn) {
-	for (auto* m : meshInfos_) {
-		if (m && !m->isAdditionalPrimitive()) fn(m);
-	}
-}
 
 // Bitfield for controlling meshlet behaviour
 enum class MeshletFlags : uint32_t {

@@ -8,8 +8,6 @@ namespace tinygltf {
 	struct Sampler;
     struct Material;
 }
-struct MeshInfo;
-struct MeshCollection;
 
 class glTF {
 public:
@@ -19,13 +17,10 @@ public:
 	// only load vertex and index info from model. Useful for wireframe rendering
 	void loadVertices(const unsigned char* data, int size, MeshInfo* mesh, std::vector<PBRShader::Vertex>& verts, std::vector<uint32_t>& indexBuffer, std::string filename);
 	// load model and prepare for PBR rendering
-	void load(const unsigned char* data, int size, MeshCollection* mesh, std::string filename);
-	// load model and prepare for PBR rendering
 	void load2(const unsigned char* data, int size, std::string filename);
 	// used for hook into tinygltf image loading:
 	struct gltfUserData {
 		ShadedPathEngine* engine = nullptr;
-		MeshCollection* collection = nullptr;
 	};
 	void mapTinyGLTFSamplerToVulkan(const tinygltf::Sampler& gltfSampler, VkSamplerCreateInfo& vkSamplerInfo);
 	void initTextureMap() {
@@ -45,8 +40,6 @@ public:
 		return static_cast<size_t>(-1); // or some other invalid value
 	}
 private:
-	// load model from data pointer. Image data will also be parsed with results in MeshCollection->textureInfos[]
-	void loadModel(tinygltf::Model& model, const unsigned char* data, int size, MeshCollection* coll, std::string filename);
 	// new load model from data pointer. Image data will also be parsed with results in global texture store
 	void loadModel2(tinygltf::Model& model, const unsigned char* data, int size, std::string filename);
 	// copy model vertices and indices into vectors
@@ -55,11 +48,6 @@ private:
     void loadVertices(tinygltf::Model& model, MeshInfo* mesh, std::vector<PBRShader::Vertex>& verts, std::vector<uint32_t>& indexBuffer, int gltfMeshIndex, int primitiveIndex);
 	// load vertices core:
     void loadVerticesCore(tinygltf::Model& model, std::vector<PBRShader::Vertex>& verts, std::vector<uint32_t>& indexBuffer, int gltfMeshIndex, int primitiveIndex);
-    // assign textures to their proper PBR members in mesh and read or create texture samplers
-    // now supports selecting a specific primitive within a glTF mesh
-    void prepareTexturesAndMaterials(tinygltf::Model& model, MeshCollection* coll, int gltfMeshIndex, int primitiveIndex, MeshInfo* mesh);
-	// validate that gltf is within our parsable features
-	void validateModel(tinygltf::Model& model, MeshCollection* mesh);
 	// collect scale and rotation info from gltf nodes hierarchy and store in MeshInfo
 	void collectBaseTransform(tinygltf::Model& model, MeshInfo *mesh);
 	glm::mat4 collectBaseTransform(tinygltf::Model& model, int gltfMeshIndex);
