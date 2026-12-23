@@ -91,7 +91,7 @@ private:
     bool shouldStopEngine = false;
     LODEditorDisplayParams displayParams;
     void loadNewEnvCube(std::string textureFileName);
-    GPUFrameParam frameParam;
+    GPUFrameParam frameParam{};
     void loadNewMeshFile(std::string meshFilePathName);
     void selectLodObject(int meshFileIndex, MeshInfoIndex meshIndex);
     void showLodObjectDialog();
