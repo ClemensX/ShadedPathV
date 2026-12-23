@@ -113,7 +113,7 @@ private:
     bool shouldStopEngine = false;
     SceneEditorDisplayParams displayParams;
     void loadNewEnvCube(std::string textureFileName);
-    GPUFrameParam frameParam;
+    GPUFrameParam frameParam{};
     //void addObjectToScene(const ObjectParams& params);
     void addObjectToScene(int meshFileIndex, bool moving, std::optional<MeshInfoIndex> meshIndex, bool lodObject, int lodCategory);
     bool showFileDialog(bool& loadedNewMeshFile, bool& selectedObjectForAdding, bool showAddObjectButton);
