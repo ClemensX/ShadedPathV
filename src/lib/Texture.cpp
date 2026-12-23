@@ -375,6 +375,7 @@ void TextureStore::loadTexture(string filename, string id, TextureType type, Tex
 void TextureStore::init(ShadedPathEngine* engine, size_t maxTextures) {
 	this->engine = engine;
 	this->maxTextures = maxTextures;
+	textures.reserve(maxTextures);
 	// Set up Vulkan physical device (gpu), logical device (device), queue
 	// and command pool. Save the handles to these in a struct called vkctx.
 	// ktx VulkanDeviceInfo is used to pass these with the expectation that
