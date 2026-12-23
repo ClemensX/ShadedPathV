@@ -413,12 +413,12 @@ void PBRSubShader::createGlobalCommandBufferAndRenderPass(FrameResources& tr, bo
 		renderPassInfo.framebuffer = framebuffer2;
 		vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
 		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSet2, 0, nullptr);
-		for (int32_t objNum = 0; objNum < engine->mstore.getUsedStationaryModelCount(); objNum++) {
+		for (int32_t objNum = 0; objNum < engine->mstore.getSceneObjectCount(); objNum++) {
 			SceneObject* obj = engine->mstore.getSceneObject(objNum);
 			recordDrawCommand(commandBuffer, tr, obj, true, update);
 		}
 		// add moving objects:
-		for (int32_t objNum = 0; objNum < engine->mstore.getUsedMovingModelCount(); objNum++) {
+		for (int32_t objNum = 0; objNum < engine->mstore.getMovingSceneObjectCount(); objNum++) {
 			SceneObject* obj = engine->mstore.getMovingSceneObject(objNum);
 			recordDrawCommand(commandBuffer, tr, obj, true, update);
 		}
