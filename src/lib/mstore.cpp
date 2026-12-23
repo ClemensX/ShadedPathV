@@ -433,6 +433,7 @@ void MStore::uploadMesh(GPUMeshInfo* mi)
 {
 	auto& gb = engine->globalRendering.gpuMemory;
     auto metadata = getMeshMetadata(mi->index);
+	getBoundingBox(mi->boundingBox, *mi);
 	assert(metadata->vertices.size() > 0);
 	assert(metadata->indices.size() > 0);
 
