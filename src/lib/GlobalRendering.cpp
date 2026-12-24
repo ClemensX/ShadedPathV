@@ -263,7 +263,6 @@ void GlobalRendering::init()
         Error("failed to create inFlightFence for a frame");
     }
     engine->util.debugNameObjectFence(queueSubmitFence, "GlobalRendering.queueSubmitFence");
-    createGPUMemoryChunk(engine->getMeshStorageSize());
     gpuMemory.createGPUMemoryChunk(engine->getMeshStorageSize());
 }
 
@@ -800,12 +799,6 @@ void GlobalRendering::uploadBuffer(VkBufferUsageFlagBits usage, VkDeviceSize buf
     //vkFreeMemory(engine->global.device, bufferMemory, nullptr);
 }
 
-uint64_t GlobalRendering::reserveInGlobalBuffer(VkDeviceSize bufferSize, GPUMemoryChunk* chunk)
-{
-    auto pos = allocateMeshStorage(bufferSize, chunk);
-    return pos;
-}
-
 uint64_t GlobalRendering::copyToGlobalBuffer(VkDeviceSize bufferSize, const void* src, GPUMemoryChunk* chunk, uint64_t offset, QueueSelector queue)
 {
     VkBuffer stagingBuffer;
@@ -823,17 +816,6 @@ uint64_t GlobalRendering::copyToGlobalBuffer(VkDeviceSize bufferSize, const void
     vkDestroyBuffer(engine->globalRendering.device, stagingBuffer, nullptr);
     vkFreeMemory(engine->globalRendering.device, stagingBufferMemory, nullptr);
     return offset;
-}
-
-uint64_t GlobalRendering::uploadToGlobalBuffer(VkDeviceSize bufferSize, const void* src, GPUMemoryChunk* chunk, QueueSelector queue)
-{
-    Error("Deleted");
-    if (bufferSize % 4 != 0) {
-        Error("Buffer size must be a multiple of 4 bytes. You may want to use GlobalRendering::minAlign() to get corrected size.");
-    }
-    auto pos = allocateMeshStorage(bufferSize, chunk);
-    copyToGlobalBuffer(bufferSize, src, chunk, pos, queue);
-    return pos;
 }
 
 void GlobalRendering::createTextureSampler()

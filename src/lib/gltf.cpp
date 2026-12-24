@@ -859,6 +859,11 @@ void glTF::parseGltfModel(tinygltf::Model& model)
 		auto& m = model.meshes[mi];
 		for (int prim = 0; prim < (int)m.primitives.size(); ++prim) {
 			auto& p = m.primitives[prim];
+			// glTF permits primitives without an explicit material; tinygltf represents these with p.material == -1.
+			// we don't support this
+            if (p.material < 0) {
+                Error("glTF feature not supported: primitives without an explicit material: " + std::to_string(p.material));
+            }
 			// fill gpuMeshInfos[curMeshIndex] with data from p and m
 			gpuMeshInfos[curMeshIndex].material = MaterialIndex{ static_cast<uint32_t>(p.material) };
 			gpuMeshInfos[curMeshIndex].index = MeshInfoIndex{ static_cast<uint32_t>(curMeshIndex) };

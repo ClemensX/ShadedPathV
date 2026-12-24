@@ -392,8 +392,8 @@ GPUMaterial material = gpuMaterials.material[mesh.material];
 		if (material.baseColorTextureSet > -1) {
 			vec4 baseColorIn = textureBindless2D(material.baseColorTextureSet, material.coord_set_baseColor == 0 ? inUV0 : inUV1);
 			// linearization is done automatically for sRGB formats
-			//baseColor = SRGBtoLINEAR(baseColorIn) * material.baseColorFactor;
-			baseColor = baseColorIn * material.baseColorFactor;
+			baseColor = SRGBtoLINEAR(baseColorIn) * material.baseColorFactor;
+			//baseColor = baseColorIn * material.baseColorFactor;
 //			float sf = 5.0; // use higher value for light boost, TODO move to C++ code
 //			vec4 f = vec4(sf, sf, sf, 1.0);
 //			baseColor = SRGBtoLINEAR(textureBindless2D(material.baseColorTextureSet, material.texCoordSets.baseColor == 0 ? inUV0 : inUV1)) * material.baseColorFactor; // * f;

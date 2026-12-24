@@ -225,8 +225,8 @@ void Forest::init() {
     GPUFrameParam frameParam;
     engine->shaders.pbrShader.fillStandardFrameParams(frameParam);
     engine->shaders.pbrShader.changeLightSource(frameParam, ls.color, ls.position);
-    frameParam.intensity = 0.7f; // adjust sun light intensity
-    frameParam.scaleIBLAmbient = 1.0f; // adjust ambient light intensity
+    frameParam.intensity = 1.7f; // adjust sun light intensity
+    frameParam.scaleIBLAmbient = 2.0f; // adjust ambient light intensity
     engine->shaders.pbrShader.setFrameParam(frameParam, 0);
     //engine->mstore.debugStationaryModels();
 

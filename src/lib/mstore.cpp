@@ -8,7 +8,6 @@ void MStore::init() {
 	gltf.init(engine);
 
 	// initialize structures on GPU global mesh storage:
-	auto* mem = engine->globalRendering.getCurrentGPUMemoryChunk();
 
 	// set array sizes, these are guarded and user needs to adjust them if too small at runtime
 	size_t maxMeshes = engine->getMaxMeshes() * 10; // max meshes is a user setting, roughly we need 10 meshes as each 'user mesh' has 10 LOD
