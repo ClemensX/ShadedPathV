@@ -44,11 +44,13 @@ void Rocks::run(ContinuationInfo* cont)
     Log("Rocks ended" << endl);
 }
 
-void Rocks::addRandomRocks(std::vector<WorldObject*>& rocks, World& world, MeshInfo* meshInfo) {
+void Rocks::addRandomRocks(World& world, MeshInfoIndex meshIndex) {
 
     unsigned long total_rocks = 10000;
     if (engine->isVR()) total_rocks /= 4; // reduce number of rocks for VR mode for performance reasons
 
+    MeshFlagsCollection meshFlags;
+    meshFlags.setFlag(MeshFlags::MESH_TYPE_LOD);
     // create randomly positioned billboards for each vacXX texture we have:
     for (unsigned long num = 0; num < total_rocks; num++) {
         vec3 rnd = world.getRandomPos();
@@ -62,22 +64,21 @@ void Rocks::addRandomRocks(std::vector<WorldObject*>& rocks, World& world, MeshI
         //pos.y = 0.0f;
         //pos.z = -300.0f;
 
-        WorldObject* rock = engine->objectStore.addObject("group", "LogoBox", pos);
+        SceneObject* rock = engine->mstore.addObject(meshIndex, pos, meshFlags, LOD_CATEGORY_GENERAL);
 
         // scale between 1 and 10 meters:
         //float scale = MathHelper::RandF(scale1m, 10.0f * scale1m);
         float scale = MathHelper::RandF(1.0f, 3.0f);
         //scale = 1.0f;// scale1m;
         //scale = scale1m;
-        rock->scale() = vec3(scale);
-        rock->enabled = true;
-        rock->useGpuLod = true;
+        rock->scale = vec3(scale);
         vec3 rotation;
         rotation.x = MathHelper::RandF(0.0f, PI);
         rotation.y = MathHelper::RandF(0.0f, PI);
         rotation.z = MathHelper::RandF(0.0f, PI);
-        rock->rot() = rotation;
-        rocks.push_back(rock);
+        rock->rot = rotation;
+        mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+        engine->mstore.prepareGPUModels(rock, baseTransform);
     }
 }
 
@@ -89,19 +90,20 @@ void Rocks::init() {
     MeshFlagsCollection meshFlags;
     //meshFlags.setFlag(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER);
     //meshFlags.setFlag(MeshFlags::MESHLET_DEBUG_COLORS);
-    engine->meshStore.loadMesh("granite_rock_lod_cmp.glb", "LogoBox", meshFlags); alterObjectCoords = true;
+    meshFlags.setFlag(MeshFlags::MESH_TYPE_LOD);
+    MeshFile* loaded = engine->mstore.loadMesh("granite_rock_lod3.glb", "Rock", meshFlags);
     //engine->meshStore.loadMesh("granite_rock_auto_lod_cmp.glb", "LogoBox", meshFlags); alterObjectCoords = true;
+    MeshInfoIndex meshIndexRock = loaded->mainMeshes[0].meshIndex;
+    object = engine->mstore.addObject(meshIndexRock, vec3(-0.2f, 0.2f, 0.2f), meshFlags, LOD_CATEGORY_GENERAL);
+    mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+    engine->mstore.prepareGPUModels(object, baseTransform);
 
-    engine->objectStore.createGroup("group");
-    object = engine->objectStore.addObject("group", "LogoBox", vec3(-0.2f, 0.2f, 0.2f));
-
-    object->enableDebugGraphics = false;
     if (alterObjectCoords) {
         // turn upside down
-        object->rot() = vec3(PI_half, 0.0, 0.0f);
+        object->rot = vec3(PI_half, 0.0, 0.0f);
     }
     BoundingBox box;
-    object->getBoundingBoxWorld(box, mat4(1.0f));
+    engine->mstore.getBoundingBoxWorld(object, box);
     Log(" object max values: " << box.max.x << " " << box.max.y << " " << box.max.z << std::endl);
     float scale = 1.0f;
     if (true) {
@@ -110,15 +112,14 @@ void Rocks::init() {
         scale = 1.732f / diameter;
         //scale *= 12.0f;
         scale = 1.0f;
-        object->scale() = vec3(scale);
-        object->enabled = true;
-        object->useGpuLod = true;
-        object->enableDebugGraphics = false;
+        object->scale = vec3(scale);
     }
+    // redo model preparation after scaling:
+    engine->mstore.prepareGPUModels(object, baseTransform);
 
     // 2 square km world size
     world.setWorldSize(2048.0f, 382.0f, 2048.0f);
-    bool generateCubemaps = false;
+    bool generateCubemaps = true;
     // transform terrain to world size
     engine->textureStore.loadTexture("nebula.ktx2", "skyboxTexture");
     //engine->textureStore.loadTexture("cube_sky.ktx2", "skyboxTexture");
@@ -133,14 +134,20 @@ void Rocks::init() {
     engine->shaders.cubeShader.setSkybox("skyboxTexture");
     engine->shaders.cubeShader.setFarPlane(2000.0f);
 
-    vector<WorldObject*> rocks;
-    addRandomRocks(rocks, world, object->mesh);
+    //vector<WorldObject*> rocks;
+    addRandomRocks(world, meshIndexRock);
 
     PBRShader::LightSource ls;
     ls.color = vec3(1.0f);
     ls.position = vec3(75.0f, -10.5f, -40.0f);
-    engine->shaders.pbrShader.changeLightSource(ls.color, ls.position);
-    engine->shaders.pbrShader.initialUpload();
+    GPUFrameParam frameParam;
+    engine->shaders.pbrShader.fillStandardFrameParams(frameParam);
+    engine->shaders.pbrShader.changeLightSource(frameParam, ls.color, ls.position);
+    frameParam.intensity = 0.7f; // adjust sun light intensity
+    frameParam.scaleIBLAmbient = 1.0f; // adjust ambient light intensity
+    engine->shaders.pbrShader.setFrameParam(frameParam, 0);
+    engine->shaders.pbrShader.initialUpload(true);
+
     // window creation
     prepareWindowOutput("Rocks");
     engine->presentation.startUI();
@@ -201,30 +208,7 @@ void Rocks::prepareFrame(FrameResources* fr)
     // be sure to add cam pos to UBO for PBR shader!!!
     applyViewProjection(pubo.view, pubo.proj, pubo2.view, pubo2.proj, &pubo.camPos, &pubo2.camPos);
     //Log("Camera position: " << pubo.camPos.x << " " << pubo.camPos.y << " " << pubo.camPos.z << endl); // Camera position: -0.0386716 0.2 0.51695
-
     engine->shaders.pbrShader.uploadToGPU(tr, pubo, pubo2);
-
-    // we only need to update dynamic model UBOs for first few frames, afterwards they remain static
-    if (tr.frameNum < 4) {
-        for (auto& wo : engine->objectStore.getSortedList()) {
-            //Log(" adapt object " << obj.get()->objectNum << endl);
-            //WorldObject *wo = obj.get();
-            PBRShader::DynamicModelUBO* buf = engine->shaders.pbrShader.getAccessToModel(tr, wo->objectNum);
-            // standard model matrix
-            mat4 modeltransform;
-            wo->calculateStandardModelTransform(modeltransform);
-            buf->model = modeltransform;
-            buf->params[0].intensity = 7.0f; // adjust sun light intensity
-            //if (wo->objectNum == 1) {
-            //    Log(" object 1 pos: " << wo->pos().x << " " << wo->pos().y << " " << wo->pos().z << endl);
-            //    Log("   bb in buf: " << buf->boundingBox.min.x << " " << buf->boundingBox.min.y << " " << buf->boundingBox.min.z << " - "
-            //        << buf->boundingBox.max.x << " " << buf->boundingBox.max.y << " " << buf->boundingBox.max.z << endl);
-            //}
-            //buf->boundingBox = wo->perFrameBB;
-            if (!object->enabled)   buf->disableRendering();
-            if (wo->enableDebugGraphics) engine->meshStore.debugGraphics(wo, tr, modeltransform, true, false, false, false);
-        }
-    }
 
     // lines
     engine->shaders.lineShader.prepareAddLines(tr);

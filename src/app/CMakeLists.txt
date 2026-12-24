@@ -9,7 +9,6 @@ file(GLOB VULKAN_SHADERS
   ${ShaderFolder}/genbrdflut.frag
   ${ShaderFolder}/line.vert
   ${ShaderFolder}/line.frag
-  ${ShaderFolder}/pbr.vert
   ${ShaderFolder}/pbr.frag
   ${ShaderFolder}/pbr.task
   ${ShaderFolder}/pbr.mesh
@@ -18,15 +17,15 @@ file(GLOB VULKAN_SHADERS
   ${ShaderFolder}/filtercube.vert
   ${ShaderFolder}/irradiancecube.frag
   ${ShaderFolder}/prefilterenvmap.frag
+  ${ShaderFolder}/test.task
 )
 
 # Define dependencies for each shader file
 set(SHADER_DEPENDENCIES
-  "${ShaderFolder}/pbr.vert|${ShaderFolder}/shadermaterial.glsl"
-  "${ShaderFolder}/pbr.vert|${ShaderFolder}/srgbtolinear.glsl"
-  "${ShaderFolder}/pbr.vert|${ShaderFolder}/tonemapping.glsl"
+  "${ShaderFolder}/pbr.frag|${ShaderFolder}/pbr_mesh_common.glsl"
   "${ShaderFolder}/pbr.task|${ShaderFolder}/pbr_mesh_common.glsl"
-  "${ShaderFolder}/pbr.mesh|${ShaderFolder}/debug_colors.glsl"
+  "${ShaderFolder}/pbr.mesh|${ShaderFolder}/pbr_mesh_common.glsl"
+  "${ShaderFolder}/test.task|${ShaderFolder}/pbr_mesh_common.glsl"
 )
 
 # Function to get dependencies for a shader file
@@ -57,8 +56,8 @@ endforeach()
 add_executable(app
   AppSupport.cpp
   DeviceCoordApp.cpp
-  GeneratedTexturesApp.cpp
-  gltfTerrainApp.cpp
+  
+  
   gltfObjectsApp.cpp
   BillboardDemo.cpp
   LandscapeDemo1.cpp
@@ -70,10 +69,14 @@ add_executable(app
   Loader.cpp
   SimpleMultiApp.cpp
   SimpleMultiWin.cpp
-  MeshManager.cpp
+  
   Rocks.cpp
   Forest.cpp
   glbLodMerger.cpp
+  SceneEditor.cpp
+  SceneEditorLodDefinitions.cpp
+  LODEditor.cpp
+  LODEditorLodDefinitions.cpp
   ShadedPathV.cpp
   ${VULKAN_SHADERS}
   ${SHADERINCLUDE_FILES}  # Add include files to the target

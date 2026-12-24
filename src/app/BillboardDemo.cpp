@@ -126,7 +126,8 @@ void BillboardDemo::init() {
     engine->shaders.lineShader.addFixedGlobalLines(lines);
 
     // select texture by uncommenting:
-    engine->globalRendering.createCubeMapFrom2dTexture("2dTexture", "2dTextureCube");
+    //engine->globalRendering.createCubeMapFrom2dTexture("2dTexture", "2dTextureCube");
+    engine->globalRendering.createCubeMapFrom2dTexture("logo", "2dTextureCube");
     //engine->globalRendering.createCubeMapFrom2dTexture("Knife1", "2dTextureCube");
     //engine->globalRendering.createCubeMapFrom2dTexture("WaterBottle2", "2dTextureCube");
     //engine->globalRendering.createCubeMapFrom2dTexture(engine->textureStore.BRDFLUT_TEXTURE_ID, "2dTextureCube"); // doesn't work (missing mipmaps? format?)

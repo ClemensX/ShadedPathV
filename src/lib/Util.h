@@ -1,7 +1,11 @@
 #pragma once
+
+// forward declarations:
 class ThreadResources;
 struct LineDef;
 class World;
+struct GPUMeshInfo;
+class MStore;
 
 // vulkan extensions function pointers:
 /* Put this somewhere in a header file and include it alongside (and after) vulkan.h: */
@@ -31,6 +35,21 @@ struct BoundingBoxCorners {
 class Util : public EngineParticipant
 {
 public:
+    // GB (float) <-> Bytes (utin64_t) conversion
+    static float bytesToGB(uint64_t bytes) {
+        return (float)bytes / (1024.0f * 1024.0f * 1024.0f);
+    }
+    static uint64_t gbToBytes(float gb) {
+        return (uint64_t)(gb * 1024.0f * 1024.0f * 1024.0f);
+    }
+    // pretty print an arbitrary byte length
+    static std::string bytesToString(uint64_t bytes) {
+        if (bytes < 1024) return std::to_string(bytes) + " B";
+        else if (bytes < 1024 * 1024) return std::to_string(bytes / 1024) + " KB";
+        else if (bytes < 1024 * 1024 * 1024) return std::to_string(bytes / (1024 * 1024)) + " MB";
+        else return std::to_string(bytes / (1024 * 1024 * 1024)) + " GB";
+    }
+
     // get bytes per pixel from vulkan image format
     uint32_t getBytesPerPixel(VkFormat format);
     bool isCompressedFormat(VkFormat format);
@@ -54,16 +73,10 @@ public:
     static float getMaxCubeViewDistanceFromFarPlane(float f) {
         return sqrt((f * f) / 3.0f);
     }
-    // calculate standard model to world transform matrix from position, scale and rotation. Be careful: this does not take base mesh transform into account!
-    static void calculateStandardModelTransform(glm::mat4& modelToWorld, glm::vec3 position, glm::vec3 scale, glm::vec3 rotation);
-    // recalculate bounding box, call this after resizing an object, make sure to pass object BB, not from the mesh!
-    static void recalculateBoundingBox(glm::mat4 toWorld, BoundingBox& box);
-    // extract the 8 corner vertices from a BB
-    static void extractBoundingBoxCorners(BoundingBox& box, BoundingBoxCorners& corners);
     // calculate bounding box to world coords into corners
     static void calculateBoundingBox(glm::mat4 toWorld, BoundingBox& box, BoundingBoxCorners& corners);
     static void drawBoundingBox(std::vector<LineDef>& boxes, BoundingBox& box, BoundingBoxCorners& boundingBoxCorners, glm::mat4 modelToWorld, glm::vec4 color);
-    static void drawBoxFromAxes(std::vector<LineDef>& boxes, glm::vec3* axes);
+    static void drawMeshAsLines(std::vector<LineDef>& lines, const std::vector<PBRVertex>& vertices, const std::vector<uint32_t>& indices, glm::vec4 color = Colors::White, glm::mat4 modelToWorld = glm::mat4(1.0f));
     static void printCStringList(std::vector<const char*>& exts) {
         for (uint32_t i = 0; i < exts.size(); i++) {
             Log("  " << exts[i] << std::endl);
@@ -90,6 +103,11 @@ public:
         default: return "n/a";
         };
     }
+
+    static std::string getImageFileTypeFromRawBytes(const unsigned char* bytes, size_t size);
+
+    // debug info for MeshInfo output
+    static std::string to_string(const GPUMeshInfo& info);
 
     Util(ShadedPathEngine* s) {
         Log("Util c'tor\n");
@@ -166,6 +184,7 @@ public:
     std::vector<glm::vec4> generateColorPalette256();
     // Helper: HSV to RGB conversion
     glm::vec3 hsv2rgb(float h, float s, float v);
+    glm::vec4 getRandomColor();
     // Bit-reversal permutation for 8 bits
 
     // Generates a regular grid mesh (plane) with the given size and divisions.
@@ -193,13 +212,21 @@ public:
 
     static uint64_t packBoundingBox48(const glm::vec3& min, const glm::vec3& max,
         const glm::vec3& sceneMin, const glm::vec3& sceneMax) {
+        auto quantizeBound = [](float value, float lower, float upper, bool isMin) -> uint8_t {
+            if (lower == upper) return 0;
+            const double normalized = (double(value) - lower) / (double(upper) - lower);
+            const double scaled = std::clamp(normalized, 0.0, 1.0) * 255.0;
+            // Leave an extra quantization step for floating-point dequantization error.
+            const double outward = isMin ? std::floor(scaled) - 1.0 : std::ceil(scaled) + 1.0;
+            return static_cast<uint8_t>(std::clamp(outward, 0.0, 255.0));
+        };
         uint64_t packed = 0;
-        packed |= uint64_t(quantize(min.x, sceneMin.x, sceneMax.x)) << 0;
-        packed |= uint64_t(quantize(min.y, sceneMin.y, sceneMax.y)) << 8;
-        packed |= uint64_t(quantize(min.z, sceneMin.z, sceneMax.z)) << 16;
-        packed |= uint64_t(quantize(max.x, sceneMin.x, sceneMax.x)) << 24;
-        packed |= uint64_t(quantize(max.y, sceneMin.y, sceneMax.y)) << 32;
-        packed |= uint64_t(quantize(max.z, sceneMin.z, sceneMax.z)) << 40;
+        packed |= uint64_t(quantizeBound(min.x, sceneMin.x, sceneMax.x, true)) << 0;
+        packed |= uint64_t(quantizeBound(min.y, sceneMin.y, sceneMax.y, true)) << 8;
+        packed |= uint64_t(quantizeBound(min.z, sceneMin.z, sceneMax.z, true)) << 16;
+        packed |= uint64_t(quantizeBound(max.x, sceneMin.x, sceneMax.x, false)) << 24;
+        packed |= uint64_t(quantizeBound(max.y, sceneMin.y, sceneMax.y, false)) << 32;
+        packed |= uint64_t(quantizeBound(max.z, sceneMin.z, sceneMax.z, false)) << 40;
         return packed;
     }
 
@@ -216,8 +243,10 @@ public:
         glm::vec3& outMax)
     {
         auto dequantize = [](uint8_t q, float sceneMin, float sceneMax) -> float {
+            if (q == 0) return sceneMin;
+            if (q == 255) return sceneMax;
             float normalized = q / 255.0f;
-            return sceneMin + normalized * (sceneMax - sceneMin);
+            return (1.0f - normalized) * sceneMin + normalized * sceneMax;
             };
 
         uint8_t minX = (packed >> 0) & 0xFF;
@@ -270,6 +299,11 @@ public:
     // includes: Meshes, MeshCollections, DynamicModelUBO, Meshlet info, GPU addresses
     void logGPUStructuresMarkdown(std::string filename = "");
 
+    static void debugMaterial(MStore* mstore, MaterialIndex materialIndex);
+
+    // UI helpers
+    static std::vector<std::string> getFilesMatchingPattern(const std::filesystem::path& folder, const std::string& pattern);
+
 private:
     static uint8_t bit_reverse8(uint8_t n) {
         n = (n & 0xF0) >> 4 | (n & 0x0F) << 4;
@@ -321,6 +355,24 @@ public:
     static float RandF(float a, float b)
     {
         return a + RandF() * (b - a);
+    }
+
+    // check if a 4x4 matrix is valid (no NaN or Inf values, and has a non-zero determinant)
+    // also zero matrix will be considered invalid (it also has a determinant of 0)
+    static bool isValidMatrix(const glm::mat4& matrix) {
+        for (int col = 0; col < 4; ++col)
+            for (int row = 0; row < 4; ++row)
+                if (!std::isfinite(matrix[col][row]))
+                    return false;
+
+        glm::dmat3 linear(matrix);
+        for (int col = 0; col < 3; ++col) {
+            double length = glm::length(linear[col]);
+            if (length == 0.0) return false;
+            linear[col] /= length;
+        }
+
+        return std::abs(glm::determinant(linear)) > 1e-6;
     }
 };
 

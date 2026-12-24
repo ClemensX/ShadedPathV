@@ -596,49 +596,6 @@ void Util::writeHeightmapRaw(std::vector<glm::vec3>& points)
     Log("written 32-bit float RAW heightmap file with ( " << roundedSquareRoot << " x " << roundedSquareRoot << " ) points: " << engine->files.absoluteFilePath(filename).c_str() << endl);
 }
 
-void Util::calculateStandardModelTransform(glm::mat4& modelToWorld, glm::vec3 pos, glm::vec3 scale, glm::vec3 rot)
-{
-    glm::mat4 rotationX = glm::rotate(glm::mat4(1.0f), rot.x, glm::vec3(1.0f, 0.0f, 0.0f));
-    glm::mat4 rotationY = glm::rotate(glm::mat4(1.0f), rot.y, glm::vec3(0.0f, 1.0f, 0.0f));
-    glm::mat4 rotationZ = glm::rotate(glm::mat4(1.0f), rot.z, glm::vec3(0.0f, 0.0f, 1.0f));
-
-    glm::mat4 rotationMatrix = rotationZ * rotationY * rotationX;
-    glm::mat4 trans = glm::translate(glm::mat4(1.0f), glm::vec3(pos.x, pos.y, pos.z));
-    glm::mat4 scaled = glm::scale(mat4(1.0f), scale);
-    modelToWorld = trans * scaled * rotationMatrix;
-}
-
-void Util::recalculateBoundingBox(glm::mat4 toWorld, BoundingBox& box)
-{
-    //vec3 corners[8];
-    BoundingBoxCorners corners;
-    calculateBoundingBox(toWorld, box, corners);
-    // recalculate bounding box from transformed corners:
-    box.min = vec3(FLT_MAX, FLT_MAX, FLT_MAX);
-    box.max = vec3(-FLT_MAX, -FLT_MAX, -FLT_MAX);
-    for (const vec3& corner : corners.corners) {
-        box.min.x = std::min(box.min.x, corner.x);
-        box.min.y = std::min(box.min.y, corner.y);
-        box.min.z = std::min(box.min.z, corner.z);
-        box.max.x = std::max(box.max.x, corner.x);
-        box.max.y = std::max(box.max.y, corner.y);
-        box.max.z = std::max(box.max.z, corner.z);
-    }
-}
-
-void Util::extractBoundingBoxCorners(BoundingBox& box, BoundingBoxCorners& corners)
-{
-    auto& bbcorners = corners.corners;
-    bbcorners[0] = vec3(box.min.x, box.min.y, box.min.z);
-    bbcorners[1] = vec3(box.min.x, box.min.y, box.max.z);
-    bbcorners[2] = vec3(box.max.x, box.min.y, box.max.z);
-    bbcorners[3] = vec3(box.max.x, box.min.y, box.min.z);
-    bbcorners[4] = vec3(box.min.x, box.max.y, box.min.z);
-    bbcorners[5] = vec3(box.min.x, box.max.y, box.max.z);
-    bbcorners[6] = vec3(box.max.x, box.max.y, box.max.z);
-    bbcorners[7] = vec3(box.max.x, box.max.y, box.min.z);
-}
-
 void Util::calculateBoundingBox(glm::mat4 modelToWorld, BoundingBox& box, BoundingBoxCorners& bbcorners)
 {
     auto& corners = bbcorners.corners;
@@ -701,16 +658,6 @@ void Util::drawBoundingBox(std::vector<LineDef>& boxes, BoundingBox& box, Boundi
     boxes.push_back(l);
     l.start = corners[3];
     l.end = corners[7];
-    boxes.push_back(l);
-}
-
-void Util::drawBoxFromAxes(std::vector<LineDef>& boxes, vec3* axes)
-{
-    LineDef l;
-    l.color = Colors::LightSteelBlue;
-    // lower rect:
-    l.start = axes[0];
-    l.end = axes[1];
     boxes.push_back(l);
 }
 
@@ -925,6 +872,13 @@ std::vector<glm::vec4> Util::generateColorPalette256()
         //Log("  vec3(" << rgb.x << ", " << rgb.y << ", " << rgb.z << ")," << endl);
     }
     return palette;
+}
+
+glm::vec4 Util::getRandomColor() {
+    float h = MathHelper::RandF(0.0f, 1.0f);
+    float s = MathHelper::RandF(0.5f, 1.0f);
+    float v = MathHelper::RandF(0.5f, 1.0f);
+    return glm::vec4(hsv2rgb(h, s, v), 1.0f);
 }
 
 void Util::GenerateGridMesh(
@@ -1165,366 +1119,6 @@ void Util::GenerateCylinderMesh(
     }
 }
 
-void Util::logGPUStructuresMarkdown(std::string filename)
-{
-    std::stringstream md;
-    
-    // Header
-    md << "# GPU Structures Report\n\n";
-    
-    // Format current time as readable date/time
-    auto now = std::chrono::system_clock::now();
-    std::time_t now_time = std::chrono::system_clock::to_time_t(now);
-    std::tm local_tm;
-    localtime_s(&local_tm, &now_time);
-    md << "Generated: " << std::put_time(&local_tm, "%Y-%m-%d %H:%M:%S") << "\n\n";
-    md << "---\n\n";
-
-    // MeshStore Summary
-    md << "## MeshStore Overview\n\n";
-    auto& meshStore = engine->meshStore;
-    auto& sortedMeshes = meshStore.getSortedList();
-    md << "- **Total Meshes:** " << sortedMeshes.size() << "\n";
-    md << "- **Max Meshes:** " << engine->getMaxMeshes() << "\n";
-    md << "- **GPU Mesh Indices Size:** " << meshStore.getGPUMeshIndices().size() << "\n";
-    md << "- **GPU Mesh Infos Size:** " << meshStore.getGPUMeshInfos().size() << "\n\n";
-
-    // GPU Base Addresses
-    md << "## GPU Base Addresses\n\n";
-    auto* mem = engine->globalRendering.getCurrentGPUMemoryChunk();
-    md << "| Structure | Base Address (hex) | Base Address (dec) |\n";
-    md << "|-----------|-------------------|-------------------|\n";
-    md << "| Global GPU Memory Chunk | 0x" << std::hex << mem->address << std::dec << " | " << mem->address << " |\n";
-    md << "| Push Constants - Indices | 0x" << std::hex << engine->shaders.pbrShader.pushConstants.baseAddressIndices 
-       << std::dec << " | " << engine->shaders.pbrShader.pushConstants.baseAddressIndices << " |\n";
-    md << "| Push Constants - Infos | 0x" << std::hex << engine->shaders.pbrShader.pushConstants.baseAddressInfos 
-       << std::dec << " | " << engine->shaders.pbrShader.pushConstants.baseAddressInfos << " |\n\n";
-
-    // Push Constants Details
-    md << "## Push Constants Details\n\n";
-    md << "Push constants are used in the mesh shader to access GPU mesh data structures efficiently.\n\n";
-    
-    auto& gpuMeshIndices = meshStore.getGPUMeshIndices();
-    auto& gpuMeshInfos = meshStore.getGPUMeshInfos();
-    
-    md << "### Indices Array (`baseAddressIndices`)\n";
-    md << "- **Address:** 0x" << std::hex << engine->shaders.pbrShader.pushConstants.baseAddressIndices << std::dec << "\n";
-    md << "- **Element Type:** `GPUMeshIndex` (40 bytes each)\n";
-    md << "- **Array Size:** " << gpuMeshIndices.size() << " elements\n";
-    md << "- **Total Size:** " << (gpuMeshIndices.size() * sizeof(GPUMeshIndex)) << " bytes\n";
-    md << "- **Purpose:** Index into mesh info array for LOD levels 0-9\n";
-    md << "- **Non-empty entries:** ";
-    int nonEmptyIndices = 0;
-    for (const auto& idx : gpuMeshIndices) {
-        bool hasData = false;
-        for (int j = 0; j < 10; ++j) {
-            if (idx.gpuMeshInfoIndex[j] != 0) {
-                hasData = true;
-                break;
-            }
-        }
-        if (hasData) nonEmptyIndices++;
-    }
-    md << nonEmptyIndices << "\n\n";
-    
-    md << "### Infos Array (`baseAddressInfos`)\n";
-    md << "- **Address:** 0x" << std::hex << engine->shaders.pbrShader.pushConstants.baseAddressInfos << std::dec << "\n";
-    md << "- **Element Type:** `GPUMeshInfo` (40 bytes each)\n";
-    md << "- **Array Size:** " << gpuMeshInfos.size() << " elements\n";
-    md << "- **Total Size:** " << (gpuMeshInfos.size() * sizeof(GPUMeshInfo)) << " bytes\n";
-    md << "- **Purpose:** Contains offsets into global buffer for vertices, indices, and meshlets\n";
-    md << "- **Non-empty entries:** ";
-    int nonEmptyInfos = 0;
-    for (const auto& info : gpuMeshInfos) {
-        if (info.meshletCount > 0) nonEmptyInfos++;
-    }
-    md << nonEmptyInfos << "\n\n";
-    
-    md << "### Memory Layout\n";
-    md << "```\n";
-    md << "GPU Memory Chunk Base: 0x" << std::hex << mem->address << std::dec << "\n";
-    md << "├─ GPUMeshIndex Array [" << gpuMeshIndices.size() << " entries]\n";
-    md << "│  └─ Size: " << (gpuMeshIndices.size() * sizeof(GPUMeshIndex)) << " bytes\n";
-    md << "└─ GPUMeshInfo Array [" << gpuMeshInfos.size() << " entries]\n";
-    md << "   └─ Size: " << (gpuMeshInfos.size() * sizeof(GPUMeshInfo)) << " bytes\n";
-    md << "```\n\n";
-
-    // GPUMeshIndex Table
-    md << "## GPU Mesh Index Table (Indices Array Content)\n\n";
-    md << "| LOD Group | LOD0 | LOD1 | LOD2 | LOD3 | LOD4 | LOD5 | LOD6 | LOD7 | LOD8 | LOD9 |\n";
-    md << "|-----------|------|------|------|------|------|------|------|------|------|------|\n";
-
-    //auto& gpuMeshIndices = meshStore.getGPUMeshIndices();
-    for (size_t i = 0; i < gpuMeshIndices.size(); ++i) {
-        auto& idx = gpuMeshIndices[i];
-        bool hasData = false;
-        for (int j = 0; j < 10; ++j) {
-            if (idx.gpuMeshInfoIndex[j] != 0) {
-                hasData = true;
-                break;
-            }
-        }
-        if (hasData) {
-            md << "| " << i;
-            for (int j = 0; j < 10; ++j) {
-                md << " | " << idx.gpuMeshInfoIndex[j];
-            }
-            md << " |\n";
-        }
-    }
-    md << "\n";
-
-    // GPUMeshInfo Details
-    md << "## GPU Mesh Info Details (Infos Array Content)\n\n";
-    
-    // Build map from GPUMeshInfo index to Mesh ID(s)
-    std::map<size_t, std::vector<std::string>> meshInfoIndexToMeshIds;
-    for (size_t idxNum = 0; idxNum < gpuMeshIndices.size(); ++idxNum) {
-        const auto& idx = gpuMeshIndices[idxNum];
-        for (int lodLevel = 0; lodLevel < 10; ++lodLevel) {
-            uint32_t infoIndex = idx.gpuMeshInfoIndex[lodLevel];
-            if (infoIndex != 0) {
-                // Find mesh with this collection index and LOD level
-                for (auto* mesh : sortedMeshes) {
-                    if (mesh && mesh->collectionStoreIndex == idxNum && (mesh->meshNum % 10) == lodLevel) {
-                        meshInfoIndexToMeshIds[infoIndex].push_back(mesh->id);
-                    }
-                }
-            }
-        }
-    }
-    
-    md << "| Index | Mesh ID | Vertex Offset | Global Idx Offset | Local Idx Offset | Meshlet Offset | Meshlet Count |\n";
-    md << "|-------|---------|---------------|-------------------|------------------|----------------|---------------|\n";
-
-    //auto& gpuMeshInfos = meshStore.getGPUMeshInfos();
-    for (size_t i = 0; i < gpuMeshInfos.size(); ++i) {
-        auto& info = gpuMeshInfos[i];
-        if (info.meshletCount > 0) {
-            md << "| " << i << " | ";
-            // Add mesh IDs
-            if (meshInfoIndexToMeshIds.find(i) != meshInfoIndexToMeshIds.end()) {
-                const auto& ids = meshInfoIndexToMeshIds[i];
-                for (size_t k = 0; k < ids.size(); ++k) {
-                    if (k > 0) md << ", ";
-                    md << ids[k];
-                }
-            } else {
-                md << "-";
-            }
-            md << " | 0x" << std::hex << info.vertexOffset << std::dec
-                << " | 0x" << std::hex << info.globalIndexOffset << std::dec
-                << " | 0x" << std::hex << info.localIndexOffset << std::dec
-                << " | 0x" << std::hex << info.meshletOffset << std::dec
-                << " | " << info.meshletCount << " |\n";
-        }
-    }
-    md << "\n";
-
-
-    // Mesh Collections
-    md << "## Mesh Collections\n\n";
-    md << "| Index | ID | Filename | Available | Meshes | Flags |\n";
-    md << "|-------|----|---------|-----------|---------|---------|\n";
-    
-    for (size_t i = 0; i < engine->meshStore.meshCollectionStore.size(); ++i) {
-        auto* mc = engine->meshStore.meshCollectionStore.getMeshCollectionByIndex(i);
-        if (mc) {
-            std::string fullPath = mc->filename;
-            if (!mc->filename.empty()) {
-                fullPath = engine->files.absoluteFilePath(mc->filename);
-            }
-            md << "| " << i << " | " << mc->id << " | " << fullPath << " | " 
-               << (mc->available ? "✓" : "✗") << " | " << mc->meshCount() << " | ";
-            
-            // List flags
-            if (mc->flags.hasFlag(MeshFlags::MESH_TYPE_PBR)) md << "PBR ";
-            if (mc->flags.hasFlag(MeshFlags::MESH_TYPE_SKINNED)) md << "SKINNED ";
-            if (mc->flags.hasFlag(MeshFlags::MESH_TYPE_NO_TEXTURES)) md << "NO_TEX ";
-            if (mc->flags.hasFlag(MeshFlags::MESH_TYPE_LOD)) md << "LOD ";
-            if (mc->flags.hasFlag(MeshFlags::MESHLET_DEBUG_COLORS)) md << "DEBUG ";
-            if (mc->flags.hasFlag(MeshFlags::MESHLET_GENERATE)) md << "GEN ";
-            
-            md << " |\n";
-        }
-    }
-    md << "\n";
-
-    // Detailed Mesh Information
-    md << "## Detailed Mesh Information\n\n";
-    md << "| # | Mesh ID | Mesh Num | Collection | Available | Vertices | Indices | Meshlets | LOD |\n";
-    md << "|---|---------|----------|------------|-----------|----------|---------|----------|-----|\n";
-    
-    int meshIdx = 0;
-    for (auto* mesh : sortedMeshes) {
-        if (mesh) {
-            md << "| " << meshIdx++ << " | " << mesh->id << " | " << mesh->meshNum 
-               << " | " << mesh->collectionStoreIndex << " | " << (mesh->available ? "✓" : "✗")
-               << " | " << mesh->vertices.size() << " | " << mesh->indices.size()
-               << " | " << mesh->outMeshletDesc.size() 
-               << " | " << (mesh->meshNum % 10) << " |\n";
-        }
-    }
-    md << "\n";
-
-    // GPU Mesh Storage Addresses
-    md << "## GPU Mesh Storage Addresses\n\n";
-    md << "| Mesh ID | Base Address | Vertex Offset | Global Idx Offset | Local Idx Offset | Meshlet Offset |\n";
-    md << "|---------|--------------|---------------|-------------------|------------------|----------------|\n";
-    
-    for (auto* mesh : sortedMeshes) {
-        if (mesh && mesh->GPUMeshStorageBaseAddress > 0) {
-            md << "| " << mesh->id 
-               << " | 0x" << std::hex << mesh->GPUMeshStorageBaseAddress << std::dec
-               << " | 0x" << std::hex << mesh->vertexOffset << std::dec
-               << " | 0x" << std::hex << mesh->globalIndexOffset << std::dec
-               << " | 0x" << std::hex << mesh->localIndexOffset << std::dec
-               << " | 0x" << std::hex << mesh->meshletOffset << std::dec << " |\n";
-        }
-    }
-    md << "\n";
-
-    // Meshlet Statistics
-    md << "## Meshlet Statistics\n\n";
-    md << "| Mesh ID | Total Meshlets | Avg Vertices | Avg Primitives | Storage File Found |\n";
-    md << "|---------|---------------|--------------|----------------|--------------------|\n";
-    
-    for (auto* mesh : sortedMeshes) {
-        if (mesh && mesh->outMeshletDesc.size() > 0) {
-            uint32_t totalVerts = 0;
-            uint32_t totalPrims = 0;
-            for (auto& desc : mesh->outMeshletDesc) {
-                totalVerts += desc.getNumVertices();
-                totalPrims += desc.getNumPrimitives();
-            }
-            float avgVerts = float(totalVerts) / mesh->outMeshletDesc.size();
-            float avgPrims = float(totalPrims) / mesh->outMeshletDesc.size();
-            
-            md << "| " << mesh->id << " | " << mesh->outMeshletDesc.size()
-               << " | " << std::fixed << std::setprecision(1) << avgVerts
-               << " | " << std::fixed << std::setprecision(1) << avgPrims
-               << " | " << (mesh->meshletStorageFileFound ? "✓" : "✗") << " |\n";
-        }
-    }
-    md << "\n";
-
-    // DynamicModelUBO Information
-    md << "## Dynamic Model UBO\n\n";
-    md << "- **Aligned Size:** " << engine->shaders.pbrShader.alignedDynamicUniformBufferSize << " bytes\n";
-    md << "- **Next Free Index:** " << engine->shaders.pbrShader.getNextFreeDynamicUniformBufferIndex() << "\n";
-    md << "- **Structure Size:** " << sizeof(PBRShader::DynamicModelUBO) << " bytes\n\n";
-
-    // Texture Information
-    md << "## Texture Usage by Mesh\n\n";
-    md << "| Mesh ID | Base Color | Metallic Roughness | Normal | Occlusion | Emissive |\n";
-    md << "|---------|------------|--------------------| -------|-----------|----------|\n";
-    
-    for (auto* mesh : sortedMeshes) {
-        if (mesh && mesh->available) {
-            md << "| " << mesh->id;
-            md << " | " << (mesh->baseColorTexture ? mesh->baseColorTexture->id : "-");
-            md << " | " << (mesh->metallicRoughnessTexture ? mesh->metallicRoughnessTexture->id : "-");
-            md << " | " << (mesh->normalTexture ? mesh->normalTexture->id : "-");
-            md << " | " << (mesh->occlusionTexture ? mesh->occlusionTexture->id : "-");
-            md << " | " << (mesh->emissiveTexture ? mesh->emissiveTexture->id : "-");
-            md << " |\n";
-        }
-    }
-    md << "\n";
-
-    // Global Textures
-    md << "## Global Textures\n\n";
-    md << "| Index | ID | Type | WxH | Mips | Format | Compressed | Filename |\n";
-    md << "|-------|----|------|-----|------|--------|------------|----------|\n";
-
-    // Collect available indices from the map to avoid querying non-available slots
-    std::vector<uint32_t> texIndices;
-    texIndices.reserve(engine->textureStore.size());
-    for (const auto& kv : engine->textureStore.getTexturesMap()) {
-        const TextureInfo& ti = kv.second;
-        if (ti.isAvailable()) {
-            texIndices.push_back(ti.index);
-        }
-    }
-    std::sort(texIndices.begin(), texIndices.end());
-    texIndices.erase(std::unique(texIndices.begin(), texIndices.end()), texIndices.end());
-
-    for (uint32_t idx : texIndices) {
-        TextureInfo* ti = engine->textureStore.getTextureByIndex(idx);
-        const auto& vt = ti->vulkanTexture;
-        VkFormat fmt = static_cast<VkFormat>(vt.imageFormat);
-        bool compressed = Util::isCompressedFormat(fmt);
-
-        // bpp or block size
-        std::string bppStr = "-";
-        try {
-            uint32_t bpp = Util::getBytesPerPixel(fmt);
-            if (compressed) {
-                std::stringstream ss;
-                ss << "block " << bpp;
-                bppStr = ss.str();
-            }
-            else {
-                std::stringstream ss;
-                ss << bpp << " B";
-                bppStr = ss.str();
-            }
-        }
-        catch (...) {
-            // leave as "-"
-        }
-
-        // TextureType as int
-        int typeInt = static_cast<int>(ti->type);
-
-        md << "| " << ti->index
-            << " | " << ti->id
-            << " | " << typeInt
-            << " | " << vt.width << "x" << vt.height
-            << " | " << vt.levelCount
-            << " | " << static_cast<int>(fmt) << " (" << bppStr << ")"
-            << " | " << (compressed ? "✓" : "✗")
-            << " | " << (ti->filename.empty() ? "-" : engine->files.absoluteFilePath(ti->filename))
-            << " |\n";
-    }
-    md << "\n";
-
-    // Bounding Box Information
-    md << "## Bounding Boxes\n\n";
-    md << "| Mesh ID | Min (x, y, z) | Max (x, y, z) | Size (x, y, z) |\n";
-    md << "|---------|---------------|---------------|----------------|\n";
-    
-    for (auto* mesh : sortedMeshes) {
-        if (mesh && mesh->boundingBoxAlreadySet) {
-            auto& bb = mesh->boundingBox;
-            glm::vec3 size = bb.max - bb.min;
-            md << "| " << mesh->id 
-               << " | (" << std::fixed << std::setprecision(2) << bb.min.x << ", " << bb.min.y << ", " << bb.min.z << ")"
-               << " | (" << bb.max.x << ", " << bb.max.y << ", " << bb.max.z << ")"
-               << " | (" << size.x << ", " << size.y << ", " << size.z << ") |\n";
-        }
-    }
-    md << "\n";
-
-    md << "---\n";
-    md << "End of Report\n";
-
-    // Output to file or log
-    if (filename.empty()) {
-        Log(md.str());
-    } else {
-        std::ofstream outFile(filename);
-        if (outFile.is_open()) {
-            outFile << md.str();
-            outFile.close();
-            std::string fullPath = engine->files.absoluteFilePath(filename);
-            Log("GPU structures markdown report written to: " << fullPath << "\n");
-        } else {
-            Error("Could not open file for writing: " + filename);
-        }
-    }
-}
-
 KDTree3D::KDTree3D(const std::vector<glm::vec3>& points) {
     std::vector<KDTreeNode*> nodes;
     nodes.reserve(points.size());
@@ -1600,4 +1194,106 @@ void KDTree3D::nearestUnused(KDTreeNode* node, const glm::vec3& query, int depth
     KDTreeNode* second = diff < 0 ? node->right : node->left;
     if (first) nearestUnused(first, query, depth + 1, bestDist, bestIdx);
     if (second && std::abs(diff) < bestDist) nearestUnused(second, query, depth + 1, bestDist, bestIdx);
+}
+
+std::string Util::to_string(const GPUMeshInfo& info)
+{
+    std::ostringstream oss;
+    oss << "MeshInfo: ";
+    oss << "vertexOffset: 0x" << std::setfill('0') << std::setw(8) << std::hex << info.vertexOffset << ", ";
+    oss << "globalIndexOffset: 0x" << std::setfill('0') << std::setw(8) << std::hex << info.globalIndexOffset << ", ";
+    oss << "localIndexOffset: 0x" << std::setfill('0') << std::setw(8) << std::hex << info.localIndexOffset << ", ";
+    oss << "meshletOffset: 0x" << std::setfill('0') << std::setw(8) << std::hex << info.meshletOffset << ", ";
+    oss << "meshletCount: 0x" << std::setfill('0') << std::setw(8) << std::hex << info.meshletCount;
+
+    return oss.str();
+}
+
+std::string Util::getImageFileTypeFromRawBytes(const unsigned char* bytes, size_t size)
+{
+    // Determine the image format by checking magic bytes
+    std::string imageFormat = "UNKNOWN";
+    if (size >= 8) {
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if (bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47) {
+            imageFormat = "PNG";
+        }
+        // JPEG: FF D8 FF
+        else if (bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
+            imageFormat = "JPEG";
+        }
+        // BMP: 42 4D
+        else if (bytes[0] == 0x42 && bytes[1] == 0x4D) {
+            imageFormat = "BMP";
+        }
+        // GIF: 47 49 46 38
+        else if (bytes[0] == 0x47 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x38) {
+            imageFormat = "GIF";
+        }
+        // TGA: check last 18 bytes for signature if simple check fails
+        // WebP: 52 49 46 46 ... 57 45 42 50
+        else if (size >= 12 && bytes[0] == 0x52 && bytes[1] == 0x49 && bytes[2] == 0x46 && bytes[3] == 0x46 &&
+            bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50) {
+            imageFormat = "WEBP";
+        }
+        else {
+            // Check for KTX magic bytes: ab 4b 54 58 20 32 30 bb
+            string ktkMagic = "\xabKTX 20\xbb";
+            bool isKTX = (size >= 8 && strncmp((const char*)bytes, ktkMagic.c_str(), 8) == 0);
+            if (isKTX) {
+                imageFormat = "KTX20";
+            }
+        }
+
+    }
+    return imageFormat;
+}
+
+void Util::drawMeshAsLines(std::vector<LineDef>& lines, const std::vector<PBRVertex>& vertices, const std::vector<uint32_t>& indices, glm::vec4 color, glm::mat4 modelToWorld)
+{
+    LineDef l;
+    for (long i = 0; i < indices.size(); i += 3) {
+        l.color = color;
+        auto& v0 = vertices[indices[i + 0]];
+        auto& v1 = vertices[indices[i + 1]];
+        auto& v2 = vertices[indices[i + 2]];
+        vec3 p0 = vec3(modelToWorld * vec4(v0.pos, 1.0f));
+        vec3 p1 = vec3(modelToWorld * vec4(v1.pos, 1.0f));
+        vec3 p2 = vec3(modelToWorld * vec4(v2.pos, 1.0f));
+        l.start = p0;
+        l.end = p1;
+        lines.push_back(l);
+        l.start = p1;
+        l.end = p2;
+        lines.push_back(l);
+        l.start = p2;
+        l.end = p0;
+        lines.push_back(l);
+    }
+}
+
+void Util::debugMaterial(MStore* mstore, MaterialIndex materialIndex) {
+    GPUMaterial* material = mstore->getGPUMaterial(materialIndex);
+    Log("GPUMaterial[" << materialIndex.asSize() << "]: baseColorTextureSet=" << material->baseColorTextureSet);
+    Log("\n  coord set base color: " << material->coord_set_baseColor);
+    Log("\n  lod: " << material->lod_category);
+    Log(std::endl);
+}
+
+namespace fs = std::filesystem;
+
+std::vector<std::string> Util::getFilesMatchingPattern(const fs::path& folder, const std::string& pattern) {
+    std::vector<std::string> result;
+    for (const auto& entry : fs::recursive_directory_iterator(folder)) {
+        if (entry.is_regular_file()) {
+            // Simple pattern match: ends with extension
+            if (pattern == "*" || entry.path().filename().string().find(pattern) != std::string::npos) {
+                //Log("Found file: " << entry.path() << std::endl);
+                // split path so we have just the path below the folder:
+                string relativePath = fs::relative(entry.path(), folder).string();
+                result.push_back(relativePath);
+            }
+        }
+    }
+    return result;
 }

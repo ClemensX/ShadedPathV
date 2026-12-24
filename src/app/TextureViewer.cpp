@@ -61,13 +61,10 @@ void TextureViewer::init() {
     unsigned int texIndexHeightmap = engine->textureStore.getTexture("heightmap")->index;
     engine->shaders.billboardShader.setHeightmapTextureIndex(texIndexHeightmap);
     // rocks
-    //engine->objectStore.createGroup("rocks_group");
-    //engine->meshStore.loadMesh("rocks_cmp.glb", "Rocks");
-    //engine->meshStore.loadMesh("DamagedHelmet_cmp.glb", "LogoBox");
-    engine->meshStore.loadMesh("cc_facial_exp_cmp.glb", "LogoBox");
-    engine->meshStore.loadMesh("WaterBottle_cmp.glb", "Bottle");
-    engine->objectStore.createGroup("group");
-    //bottle = engine->objectStore.addObject("group", "LogoBox", vec3(0.0f, 0.0f, 0.0f));
+    //engine->mstore.loadMesh("rocks_cmp.glb", "Rocks");
+    //engine->mstore.loadMesh("DamagedHelmet_cmp.glb", "LogoBox");
+    engine->mstore.loadMesh("cc_facial_exp_cmp.glb", "LogoBox");
+    engine->mstore.loadMesh("WaterBottle_cmp.glb", "Bottle");
 
     engine->textureStore.loadTexture("arches_pinetree_low.ktx2", "skyboxTextureOrig");
     //engine->textureStore.loadTexture("cube_sky.ktx2", "skyboxTextureOrig");
@@ -107,7 +104,6 @@ void TextureViewer::init() {
     };
     vector<BillboardDef> billboards;
     //for_each(begin(myBillboards), end(myBillboards), [&billboards](BillboardDef l) {billboards.push_back(l); });
-    auto& allTex = engine->textureStore.getTexturesMap();
     vector<BillboardDef> billboardsToAdd;
     for (int i = 0; i < engine->textureStore.size(); i++) {
         TextureInfo* ti = engine->textureStore.getTextureByIndex(i);
@@ -265,7 +261,7 @@ void TextureViewer::buildCustomUI()
     bool vr = engine->isVR();
     if (!vr) {
         ImGui::Separator();
-        ImGui::Text("Texture count: %d", textureNames.size());
+        ImGui::Text("Texture count: %zu", textureNames.size());
     }
     if (ImGui::CollapsingHeader("Texture Names"))
     {

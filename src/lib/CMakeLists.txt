@@ -26,6 +26,7 @@ set (SOURCES
   Game.cpp
   Camera.cpp
   Object.cpp
+  mstore.cpp
   Sound.cpp
   gltf.cpp
   imgui/imgui_demo.cpp
@@ -36,12 +37,13 @@ set (SOURCES
   imgui/imgui_widgets.cpp
   imgui/imgui.cpp
   WorldCreator.cpp
+  mstoreNav.cpp
 #  volk/volk.cpp
 )
 if (OPENXR_INC)
   list(APPEND SOURCES VR.cpp)
 endif()
-add_library(shadedpath ${SOURCES})
+add_library(shadedpath ${SOURCES} "GPUMemory.h" "GPUMemory.cpp")
 set_target_properties(shadedpath PROPERTIES LINK_FLAGS "/PROFILE")
 include_directories("${CMAKE_CURRENT_SOURCE_DIR}")
 

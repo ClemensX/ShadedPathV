@@ -1,5 +1,40 @@
 # Planning
 
+## Rendering Object Data Fast Track
+Put object data from model_ubo into general purpose GPU buffers
+and only use needed values
+
+### pbr shader needs values:
+| **Structure**         | Content Examples | Remarks
+| ---                   | ---  | ---
+| new model array       | model matrix, BoundingBox            | for each object in scene <br> one array for each frame index
+| new material array    | Texture Indexes                      | for each mesh loaded
+| frame params (former ubo) | lights, env maps                 | global scene parameters
+
+
+| **model_ubo field**   | pbr shader (first use) | new location
+| ---                   | ---  | ---
+| flags                 | task shader            | new model array
+| model					| *                      | new model array
+| boundingBox			| *                      | new model array
+| meshNumber			| *                      | new model array
+| material.lod_category | *                      | new model array
+| --	      			| mesh shader |
+| params[0]				| frag shader            | frame params (constant per frame)
+| material				| *                      | new material array
+| uboParams.prefilteredCubeMipLevels | *         | frame params (constant per frame)
+| uboParams.scaleIBLAmbient | *                  | frame params (constant per frame)
+| uboParams.lightDir | *                         | frame params (constant per frame)
+| uboParams.intensity | *                        | frame params (constant per frame)
+
+### Implementation
+
+| **structure/buffer name** <br>(Object.h and shader include)  | array name in shader | implemented | tested (test.task) |
+| ---                         | ---                  | ---         | ---                |
+| GPUCollectionIndex/Buffer     | gpuIndices         | x           | x                  |
+| GPUMeshInfo/Buffer            | gpuInfos			 | x           | x                  |
+
+
 ## Flora for World Creator Forest 001 sample:
 
 ### Create Assets
@@ -10,10 +45,10 @@
 | Grass_B      |  x   |   x      | x
 | DropSeed_C   |  x   |   x      | x
 | DropSeed_B   |  x   |   x      | x
-| Bush_A       |	  |          |
-| Bush_A(?)    |	  |          |
-| Acacia_B     |  x	  |   x      |	
-| Acacia_A     |	  |          |
+| Bush_A       |  x	  |   x      | x
+| Bush_A(?)    |  x	  |   x      | x
+| Acacia_B     |  x	  |   x      | x	
+| Acacia_A     |  x	  |   x      | x
 
 # Old content - remove later
 ## Vulkan Resources Use

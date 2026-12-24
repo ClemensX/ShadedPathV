@@ -2,6 +2,21 @@
 
 #pragma once
 
+enum EnginePhase {
+    STARTING, // during initializer cascade, before c'tor()
+    INIT,     // engine and app initialization, before rendering loop
+    RENDERING // set at start of rendering loop
+};
+
+inline std::string to_string(EnginePhase phase) {
+    switch (phase) {
+    case STARTING:  return "STARTING";
+    case INIT:      return "INIT";
+    case RENDERING: return "RENDERING";
+    default:        return "UNKNOWN";
+    }
+}
+
 // all applications must implement this class and register with engine.
 // All callback methods are defined here
 class ShadedPathApplication : public EngineParticipant
@@ -49,11 +64,11 @@ public:
         shaders(this),
         util(this),
         vr(this),
-        objectStore(&meshStore),
         sound(*this),
         limiter(60.0f)
     {
         Log("Engine c'tor\n");
+        setEnginePhase(EnginePhase::INIT);
 #if defined (USE_FIXED_PHYSICAL_DEVICE_INDEX)
         Log("override device selection to device " << PHYSICAL_DEVICE_INDEX << std::endl);
         setFixedPhysicalDeviceIndex(PHYSICAL_DEVICE_INDEX);
@@ -98,10 +113,16 @@ public:
     ShadedPathEngine& enableMeshShader() { fii(); meshShaderEnabled = true; return *this; }
     // set max number of objects allowed
     ShadedPathEngine& setMaxObjects(uint64_t mo) { fii(); MaxObjects = mo; return *this; }
+    // set max number of moving objects allowed
+    ShadedPathEngine& setMaxMovingObjects(uint64_t mmo) { fii(); MaxMovingObjects = mmo; return *this; }
     // set max number of meshes allowed
     ShadedPathEngine& setMaxMeshes(uint64_t mm) { fii(); MaxMeshes = mm; return *this; }
+    // set max number of collections allowed
+    ShadedPathEngine& setMaxCollections(uint64_t mc) { fii(); MaxCollections = mc; return *this; }
     // set mesh storage size in GB
-    ShadedPathEngine& setMeshStorageSizeGB(float sizeGB) { fii(); meshStorageSize = 1024*1024*1024 * sizeGB; return *this; }
+    ShadedPathEngine& setMeshStorageSizeGB(float sizeGB) { fii(); meshStorageSize = Util::gbToBytes(sizeGB); return *this; }
+    // enable texture reuse (can be set any time and applies for any texture loaded after this call)
+    ShadedPathEngine& setTextureReuse(bool enable) { enableTextureReuse = enable; return *this; }
 
     // getters
     bool isDebugWindowPosition() { return debugWindowPosition; }
@@ -112,6 +133,7 @@ public:
     bool isEnforceVR() { return vrEnforce; }
     bool isSoundEnabled() { return enableSound; }
     bool isGlobalWireframeEnabled() { return globalWireframe; }
+    bool isTextureReuse() { return enableTextureReuse; }
 
     bool isMainThread();
     void log_current_thread();
@@ -178,10 +200,22 @@ public:
         enabledMousButtonEvents = true;
     }
 
+    bool isRenderingPhase() {
+        return enginePhase == EnginePhase::RENDERING;
+    }
+
+    bool isInitPhase() {
+        return enginePhase == EnginePhase::INIT;
+    }
+
     // get max number of objects
     uint64_t getMaxObjects() const { return MaxObjects; }
+    // get max number of moving objects
+    uint64_t getMaxMovingObjects() const { return MaxMovingObjects; }
     // get max number of meshes
     uint64_t getMaxMeshes() const { return MaxMeshes; }
+    // get max number of collections
+    uint64_t getMaxCollections() const { return MaxCollections; }
     // get mesh storage size in bytes
     uint64_t getMeshStorageSize() const { return meshStorageSize; }
 
@@ -257,8 +291,7 @@ public:
     std::array<FrameResources, 2> frameInfos; // only 2 frame infos needed for alternating during draw calls, initialized in initGlobal()
 public:
     TextureStore textureStore;
-    MeshStore meshStore;
-    WorldObjectStore objectStore;
+    MStore mstore;
     Sound sound;
 
     // non-Vulkan members
@@ -294,15 +327,20 @@ public:
         backgroundThreadQueue.push(&backRes);
         return true;
     }
-    // some global settings can only be done before rendering starts
-    bool isBeforeRendering() {
-        return !eventLoopRunning;
-    }
+
     // fail if already rendering. Util method for creating Error if engine is already in rendering phase
     void fir() {
-        if (!isBeforeRendering()) {
+        return;
+        if (isRenderingPhase()) {
             Error("Engine already in rendering phase. Intended operation is not permitted\n");
         }
+    }
+
+    void setEnginePhase(EnginePhase phase) {
+        if (enginePhase != phase) {
+            Log("WARNING: Engine phase changed from " << to_string(enginePhase) << " to " << to_string(phase) << std::endl);
+        }
+        enginePhase = phase;
     }
 private:
 
@@ -316,12 +354,17 @@ private:
     bool stereoMode = false;
     bool globalWireframe = false; // everything relying on ShaderBase::createStandardRasterizer() will have wireframe enabled
     bool meshShaderEnabled = false; // enable mesh shaders, if supported by GPU
+    bool enableTextureReuse = true; // if true, we will reuse textures with same byte content
     ImageConsumer* imageConsumer = nullptr;
     ImageConsumerNullify imageConsumerNullify;
-    // We have to set max number of objects, as dynamic uniform buffers have to be allocated (one entry for each object in a large buffer)
+    // We have to set max number of objects, as buffers have to be allocated (one entry for each object in a large buffer)
+    // total # of objects is MaxObejects + MaxMovingObjects
     uint64_t MaxObjects = 10;
+    uint64_t MaxMovingObjects = 5;
     // We have to set max number of meshes, as mesh data will be stored in one large storage buffer (meshlets, vertex, index data)
     uint64_t MaxMeshes = 5;
+    // We have to set max number of collections, as collection infos will be stored in 2 GPU structures: CollectionIndices and CollectionInfos
+    uint64_t MaxCollections = 1;
     // byte size of mesh storage buffer
     //uint64_t meshStorageSize = 100; // 1024 * 1024 * 1024; // default 1 GB
     uint64_t meshStorageSize = 1024 * 1024 * 300; // default 300 MB
@@ -333,7 +376,7 @@ private:
     size_t maxTextures = 5;
     bool limitFrameCountEnabled = false;
     bool initialized = false;
-    bool eventLoopRunning = false;
+    EnginePhase enginePhase = EnginePhase::STARTING;
     bool threadsAreFinished();
     bool enabledKeyEvents = false;
     bool enabledMouseMoveEvents = false;

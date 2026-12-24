@@ -1,5 +1,5 @@
 #pragma once
-class SimpleApp : ShadedPathApplication, public AppSupport
+class SimpleApp : public ShadedPathApplication, public AppSupport
 {
 public:
     // called from main thread

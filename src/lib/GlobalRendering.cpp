@@ -49,7 +49,7 @@ void GlobalRendering::gatherDeviceInfos()
 
         Log("Mesh Shader max output vertices: " << meshShaderProperties.maxMeshOutputVertices << endl);
         Log("Mesh Shader max output primitives: " << meshShaderProperties.maxMeshOutputPrimitives << endl);
-        Log("Mesh Shader max workgroup count (do not generate more meshes at once): x " << meshShaderProperties.maxMeshWorkGroupCount[0]
+        Log("Mesh Shader max workgroup count (do not generate more allMeshes at once): x " << meshShaderProperties.maxMeshWorkGroupCount[0]
             << " y " << meshShaderProperties.maxMeshWorkGroupCount[1]
             << " z " << meshShaderProperties.maxMeshWorkGroupCount[2]
             << endl);
@@ -174,6 +174,7 @@ bool GlobalRendering::isDeviceSuitable(DeviceInfo& info)
     // check device extensions support:
     for (const auto& extensionName : deviceExtensions) {
         if (std::find(info.extensions.begin(), info.extensions.end(), extensionName) == info.extensions.end()) {
+            Log("WARNING:  " << info.properties.deviceName << " does not support required extension: " << extensionName << endl);
             return false;
         }
     }
@@ -263,6 +264,7 @@ void GlobalRendering::init()
     }
     engine->util.debugNameObjectFence(queueSubmitFence, "GlobalRendering.queueSubmitFence");
     createGPUMemoryChunk(engine->getMeshStorageSize());
+    gpuMemory.createGPUMemoryChunk(engine->getMeshStorageSize());
 }
 
 void GlobalRendering::shutdown()
@@ -335,7 +337,7 @@ QueueFamilyIndices GlobalRendering::findQueueFamilies(VkPhysicalDevice device, b
     uint32_t queueFamilyCount = 0;
     vkGetPhysicalDeviceQueueFamilyProperties2(device, &queueFamilyCount, nullptr);
 
-    std::vector<VkQueueFamilyProperties2> queueFamilies(queueFamilyCount, VkQueueFamilyProperties2{VK_STRUCTURE_TYPE_QUEUE_FAMILY_PROPERTIES_2});
+    std::vector<VkQueueFamilyProperties2> queueFamilies(queueFamilyCount, VkQueueFamilyProperties2{VK_STRUCTURE_TYPE_QUEUE_FAMILY_PROPERTIES_2, nullptr, {}});
     vkGetPhysicalDeviceQueueFamilyProperties2(device, &queueFamilyCount, queueFamilies.data());
     int i = 0;
     for (const auto& queueFamily2 : queueFamilies) {
@@ -497,6 +499,9 @@ void GlobalRendering::createLogicalDevice()
 
     VkPhysicalDeviceVulkan12Features deviceFeatures12{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+#       if defined(__APPLE__)
+        .pNext = (void*)&portability,
+#       endif
         .storageBuffer8BitAccess = VK_TRUE,
         .uniformAndStorageBuffer8BitAccess = VK_TRUE,
         .shaderSampledImageArrayNonUniformIndexing = VK_TRUE,
@@ -511,9 +516,6 @@ void GlobalRendering::createLogicalDevice()
         .bufferDeviceAddress = VK_TRUE,
         .vulkanMemoryModel = VK_TRUE,
         .vulkanMemoryModelDeviceScope = VK_TRUE,
-#       if defined(__APPLE__)
-        .pNext = (void*)&portability,
-#       endif
     };
 
     VkPhysicalDeviceVulkan13Features deviceFeatures13{
@@ -825,6 +827,7 @@ uint64_t GlobalRendering::copyToGlobalBuffer(VkDeviceSize bufferSize, const void
 
 uint64_t GlobalRendering::uploadToGlobalBuffer(VkDeviceSize bufferSize, const void* src, GPUMemoryChunk* chunk, QueueSelector queue)
 {
+    Error("Deleted");
     if (bufferSize % 4 != 0) {
         Error("Buffer size must be a multiple of 4 bytes. You may want to use GlobalRendering::minAlign() to get corrected size.");
     }
@@ -1069,15 +1072,21 @@ void GlobalRendering::createCubeMapFrom2dTexture(string textureName2d, string te
     endSingleTimeCommandsIdle(cmd);
 
     ::TextureInfo* texture = engine->textureStore.createTextureSlot(textureNameCube);
+    // after creating a texture slot we HAVE TO reload texture pointers as they might have been moved to make room...
+    twoD = engine->textureStore.getTexture(textureName2d);
+
     // copy base ktx texture fields and the adapt for new cube map:
     texture->vulkanTexture = twoD->vulkanTexture;
     texture->vulkanTexture.deviceMemory = nullptr;
     texture->vulkanTexture.layerCount = 6;
+    texture->vulkanTexture.imageFormat = twoD->vulkanTexture.imageFormat;
     texture->vulkanTexture.image = attachment.image;
     texture->vulkanTexture.viewType = VK_IMAGE_VIEW_TYPE_CUBE;
     texture->vulkanTexture.deviceMemory = attachment.memory;
+    texture->vulkanTexture.levelCount = twoD->vulkanTexture.levelCount;
     texture->isKtxCreated = false;
     texture->imageView = createImageViewCube(texture->vulkanTexture.image, texture->vulkanTexture.imageFormat, VK_IMAGE_ASPECT_COLOR_BIT, texture->vulkanTexture.levelCount);
+    texture->hash = twoD->hash + 1; // probably not needed, but we don't want the hash to be the same a s for the 2d texture, so we just add 1 to it
     engine->textureStore.setTextureActive(textureNameCube, true);
     //texture->available = true;
 }

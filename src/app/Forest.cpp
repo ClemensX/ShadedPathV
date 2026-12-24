@@ -44,90 +44,101 @@ void Forest::run(ContinuationInfo* cont)
     Log("Forest ended" << endl);
 }
 
+void Forest::setLODCategoryOfFirstMesh(MeshFile* meshFile, int category)
+{
+    MeshInfoIndex meshIndex = meshFile->mainMeshes[0].meshIndex;
+    GPUMeshInfo* gpuMeshInfo = engine->mstore.getGPUMeshInfo(meshIndex);
+    GPUMaterial* gpuMaterial = engine->mstore.getGPUMaterial(gpuMeshInfo->material);
+    gpuMaterial->lod_category = category;
+}
+
 void Forest::init() {
     engine->sound.init(false);
     engine->textureStore.generateBRDFLUT();
     engine->ui.setRenderFlags(UIRender_FPS | UIRender_CameraPosDir);
     engine->ui.setCameraForTracking(camera);
 
-    engine->objectStore.loadWorldCreatorInstances("forestv5_InstanceInfo.json");
-    //engine->objectStore.loadWorldCreatorInstances("ObjectTest_InstanceInfo.json");
-    //engine->objectStore.loadWorldCreatorInstances("forest_InstanceInfo.json");
+    worldCreator.loadWorldCreatorInstances(engine, "forestv5_InstanceInfo.json");
     MeshFlagsCollection meshFlags;
     //meshFlags.setFlag(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER);
     //meshFlags.setFlag(MeshFlags::MESHLET_DEBUG_COLORS);
+    //meshFlags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+    MStore& mstore = engine->mstore;
 
-    engine->meshStore.loadMesh("forestv2_cmp.glb", "LogoBox", meshFlags);
-    //engine->meshStore.loadMesh("forestv2HD_cmp.glb", "LogoBox", meshFlags);
-    //engine->meshStore.loadMesh("terrain_forest_small_cmp.glb", "LogoBox", meshFlags);
-    //engine->meshStore.loadMesh("ObjectTest_cmp.glb", "LogoBox", meshFlags);
-    //engine->meshStore.loadMesh("terrain_forest_cmp.glb", "LogoBox", meshFlags);// alterObjectCoords = true;
+    MeshFile* loaded = mstore.loadMesh("forestv2_cmp.glb", "LogoBox", meshFlags);
+    //MeshFile* loaded = mstore.loadMesh("forestv2HD_cmp.glb", "LogoBox", meshFlags);
 
-    engine->objectStore.createGroup("group");
-    //object = engine->objectStore.addObject("group", "LogoBox", vec3(0.0f, 14.38f * 2.5f, 0.0f));
-    object = engine->objectStore.addObject("group", "LogoBox", vec3(0.0f, 13.3f, 0.0f));
+    assert(loaded->allMeshes.size() == 1);
+    MeshInfoIndex infoIndex = loaded->allMeshes[0].meshIndex;
+    terrainMeta = mstore.getMeshMetadata(infoIndex);
+    SceneObject* terrainObject = engine->mstore.addObject(infoIndex, glm::vec3(0.0f, 13.3f, 0.0f), meshFlags);
+    mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+    mstore.prepareGPUModels(terrainObject, baseTransform);
 
+    meshFlags.setFlag(MeshFlags::MESH_TYPE_LOD);
+
+    MeshFile* meshFile = nullptr;
     if (false) {
-        engine->meshStore.loadMesh("Grass_C_lod_cmp.glb", "Grass_C", meshFlags);
-        engine->meshStore.getMesh("Grass_C")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+        meshFile = mstore.loadMesh("Grass_C_lod_cmp.glb", "Grass_C", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("Grass_B_lod_cmp.glb", "Grass_B", meshFlags);
-        engine->meshStore.getMesh("Grass_B")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+        meshFile = mstore.loadMesh("Grass_B_lod_cmp.glb", "Grass_B", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("DropSeed_C_lod_cmp.glb", "DropSeed_C", meshFlags);
-        engine->meshStore.getMesh("DropSeed_C")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+        meshFile = mstore.loadMesh("DropSeed_C_lod_cmp.glb", "DropSeed_C", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("DropSeed_B_lod_cmp.glb", "DropSeed_B", meshFlags);
-        engine->meshStore.getMesh("DropSeed_B")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+        meshFile = mstore.loadMesh("DropSeed_B_lod_cmp.glb", "DropSeed_B", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("Bush_A_lod_cmp.glb", "Bush_A", meshFlags);
-        engine->meshStore.getMesh("Bush_A")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+        meshFile = mstore.loadMesh("Bush_A_lod_cmp.glb", "Bush_A", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("Bush_B_lod_cmp.glb", "Bush_A_1", meshFlags);
-        engine->meshStore.getMesh("Bush_A_1")->material.lod_category = LOD_CATEGORY_SMALL_GRASS;
+        meshFile = mstore.loadMesh("Bush_B_lod_cmp.glb", "Bush_A_1", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SMALL_GRASS);
 
-        engine->meshStore.loadMesh("Acacia_B_lod_cmp.glb", "Acacia_B", meshFlags);
-        engine->meshStore.getMesh("Acacia_B")->material.lod_category = LOD_CATEGORY_GENERAL;
+        meshFile = mstore.loadMesh("Acacia_B_lod_cmp.glb", "Acacia_B", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_GENERAL);
 
-        engine->meshStore.loadMesh("Acacia_A_lod_cmp.glb", "Acacia_A", meshFlags);
-        engine->meshStore.getMesh("Acacia_A")->material.lod_category = LOD_CATEGORY_GENERAL;
+        meshFile = mstore.loadMesh("Acacia_A_lod_cmp.glb", "Acacia_A", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_GENERAL);
 
-        engine->meshStore.loadMesh("Rock_B_lod_cmp.glb", "Rock_A", meshFlags);
-        engine->meshStore.getMesh("Rock_A")->material.lod_category = LOD_CATEGORY_SIMPLE_STONE;
+        meshFile = mstore.loadMesh("Rock_B_lod_cmp.glb", "Rock_A", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SIMPLE_STONE);
 
-        engine->meshStore.loadMesh("Rock_C_lod_cmp.glb", "Rock_C", meshFlags);
-        engine->meshStore.getMesh("Rock_C")->material.lod_category = LOD_CATEGORY_SIMPLE_STONE;
+        meshFile = mstore.loadMesh("Rock_C_lod_cmp.glb", "Rock_C", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SIMPLE_STONE);
 
-        engine->meshStore.loadMesh("smallrock_B_lod_cmp.glb", "SmallRock_B", meshFlags);
-        engine->meshStore.getMesh("SmallRock_B")->material.lod_category = LOD_CATEGORY_GENERAL;
+        meshFile = mstore.loadMesh("smallrock_B_lod_cmp.glb", "SmallRock_B", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_GENERAL);
 
-        engine->meshStore.loadMesh("smallrock_C_lod_cmp.glb", "SmallRock_C", meshFlags);
-        engine->meshStore.getMesh("SmallRock_C")->material.lod_category = LOD_CATEGORY_GENERAL;
+        meshFile = mstore.loadMesh("smallrock_C_lod_cmp.glb", "SmallRock_C", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_GENERAL);
     } else {
-        engine->meshStore.loadMesh("Acacia_A_lod_cmp.glb", "Acacia_A", meshFlags);
-        engine->meshStore.getMesh("Acacia_A")->material.lod_category = LOD_CATEGORY_GENERAL;
-
-        engine->meshStore.loadMesh("Rock_B_lod_cmp.glb", "Rock_A", meshFlags);
-        engine->meshStore.getMesh("Rock_A")->material.lod_category = LOD_CATEGORY_SIMPLE_STONE;
-        //engine->meshStore.loadMesh("smallrock_B_lod_cmp.glb", "SmallRock_B", meshFlags);
-        //engine->meshStore.getMesh("SmallRock_B")->material.lod_category = LOD_CATEGORY_GENERAL;
+        meshFile = mstore.loadMesh("Acacia_A_lod_cmp.glb", "Acacia_A", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_GENERAL);
+        meshFile = mstore.loadMesh("Rock_B_lod_cmp.glb", "Rock_A", meshFlags);
+        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SIMPLE_STONE);
     }
 
 
-    //engine->meshStore.loadMesh("box1_cmp.glb", "Flora_1", meshFlags);
-    engine->objectStore.createGroup("flora");
-    auto wc = engine->objectStore.getWorldCreator();
     //string* limitBiomeName = new string("Acacia_A");
     string* limitBiomeName = nullptr;
     //limitBiomeName = new string("DropSeed_B");
-    for (const auto& biomeObject : wc->biomeObjects) {
+    for (const auto& biomeObject : worldCreator.biomeObjects) {
         if (limitBiomeName != nullptr && biomeObject.Name != *limitBiomeName) {
             continue;
         }
+        MeshFile* meshFile = nullptr;
+
         // check if we have loaded this asset, skip otherwise:
-        MeshInfo* mesh = engine->meshStore.getMesh(biomeObject.Name);
-        if (mesh == nullptr) {
-            Log("WARNING: Skipping biome object " << wc->getPathInstanceName(biomeObject) << " as mesh not loaded" << endl);
+        int index = mstore.findMeshFileIndexByID(biomeObject.Name);
+        if (index >= 0) {
+            meshFile = mstore.getMeshFileByID(biomeObject.Name);
+        }
+
+        if (meshFile == nullptr) {
+            Log("WARNING: Skipping biome object " << worldCreator.getPathInstanceName(biomeObject) << " as mesh not loaded" << endl);
             continue;
         }
         const auto& merged = biomeObject.MergedParsedTile;
@@ -142,14 +153,6 @@ void Forest::init() {
                 }
 
                 // position
-                ////vec3 pos = vec3(256.0f - instance.t.x, 2.5f * instance.t.y, instance.t.z - 256.0f);
-                //vec3 pos = vec3(-1.0f * (instance.t.z - 256.0f), 2.5f * instance.t.y, -1.0f * (256.0f - instance.t.x));
-                //pos.x = pos.x * -1.0f + 256;
-                //// stretch terrain in y direction
-                //float ystretch = (pos.y / 2.5f) - 14.3864f;
-                //ystretch *= 10.0f;
-                //pos.y = 2.5 * (ystretch + 14.3864f);
-
                 vec3 pos = vec3(instance.t.x, instance.t.y, -instance.t.z);
                 //Log("Instance position: " << pos.x << " " << pos.y << " " << pos.z << std::endl);
 
@@ -161,17 +164,12 @@ void Forest::init() {
                 vec3 rotation = glm::eulerAngles(quatRotation);
                 rotation.y -= PI_half; // rotate 180 degrees around y-axis to match GLB orientation
 
-                float angle;
-                //MathHelper::getAxisAngleFromQuaternion(quatRotation, rotation, angle);
-
-                auto obj = engine->objectStore.addObject("flora", biomeObject.Name, pos);
-                obj->rot() = rotation;
-                obj->useGpuLod = true;
-
-                //float scale = instance.s.x; // uniform scale
-                //obj->scale() = vec3((100000.0f * scale) - 0.5f);
-                //obj->scale() = vec3(10.0f * biomeObject.Info.ModelScale * scale);
-                //obj->enableDebugGraphics = true;
+                MeshInfoIndex meshIndex = meshFile->mainMeshes[0].meshIndex;
+                GPUMeshInfo* gpuMeshInfo = mstore.getGPUMeshInfo(meshIndex);
+                GPUMaterial* gpuMaterial = mstore.getGPUMaterial(gpuMeshInfo->material);
+                SceneObject* object = mstore.addObject(meshIndex, pos, meshFlags);
+                mat4 baseTransform = mat4(1.0); // use unmodified base transform from gltf
+                object->rot = rotation;
 
                 // WC instance scale (uniform)
                 const float instanceScale = instance.s.x;
@@ -181,46 +179,34 @@ void Forest::init() {
 
                 // Determine normalization factor so largest axis becomes 1.0 (if your GLBs are already normalized, this becomes ~1.0)
                 BoundingBox meshBB{};
-                mesh->getBoundingBox(meshBB); // local/model-space bounds of the mesh
+                mstore.getBoundingBox(meshBB, *gpuMeshInfo);
+                //mesh->getBoundingBox(meshBB); // local/model-space bounds of the mesh
                 const glm::vec3 bbSize = meshBB.max - meshBB.min;
                 const float largestAxis = std::max(bbSize.x, std::max(bbSize.y, bbSize.z));
                 const float normalizeFactor = (largestAxis > 0.0f) ? (1.0f / largestAxis) : 1.0f;
 
                 // Final uniform scale = normalization * WC ModelScale * per-instance scale
                 const float finalScale = normalizeFactor * modelScale * instanceScale;
-                obj->scale() = glm::vec3(finalScale * 1024.0f);
+                //obj->scale() = glm::vec3(finalScale * 1024.0f);
+                object->scale = glm::vec3(finalScale * 1024.0f);
 
+                engine->mstore.prepareGPUModels(object, baseTransform);
             }
         }
     }
 
-    object->enableDebugGraphics = false;
-    if (alterObjectCoords) {
-        // turn upside down
-        object->rot() = vec3(PI_half, 0.0, 0.0f);
-    }
+    Log("INFO: Total objects created: " << mstore.getMovingSceneObjectCount() + mstore.getSceneObjectCount() << std::endl);
+
     BoundingBox box;
-    object->getBoundingBoxWorld(box, mat4(1.0f));
+    mstore.getBoundingBoxWorld(terrainObject, box);
     Log(" object max values: " << box.max.x << " " << box.max.y << " " << box.max.z << std::endl);
-    float scale = 1.0f;
-    if (false) {
-        // scale to have 1m cube diameter for LOD 0 object:
-        float diameter = length(box.max - box.min);
-        scale = 1.732f / diameter;
-        //scale *= 12.0f;
-        scale = 1.0f;
-        object->scale() = vec3(scale);
-        object->enabled = true;
-        object->useGpuLod = true;
-        object->enableDebugGraphics = false;
-    }
 
     // 2 square km world size
     world.setWorldSize(2048.0f, 382.0f, 2048.0f);
-    bool generateCubemaps = false;
+    bool generateCubemaps = true;
     // transform terrain to world size
     //engine->textureStore.loadTexture("nebula.ktx2", "skyboxTexture");
-    engine->textureStore.loadTexture("cube_sky.ktx2", "skyboxTexture");
+    engine->textureStore.loadTexture("sky.ktx2", "skyboxTexture");
     if (generateCubemaps) {
         // generating cubemaps makes shader debugPrintf failing, so we load pre-generated cubemaps
         engine->textureStore.generateCubemaps("skyboxTexture");
@@ -235,8 +221,17 @@ void Forest::init() {
     PBRShader::LightSource ls;
     ls.color = vec3(1.0f);
     ls.position = vec3(75.0f, 30.5f, -40.0f);
+
+    GPUFrameParam frameParam;
+    engine->shaders.pbrShader.fillStandardFrameParams(frameParam);
+    engine->shaders.pbrShader.changeLightSource(frameParam, ls.color, ls.position);
+    frameParam.intensity = 0.7f; // adjust sun light intensity
+    frameParam.scaleIBLAmbient = 1.0f; // adjust ambient light intensity
+    engine->shaders.pbrShader.setFrameParam(frameParam, 0);
+    //engine->mstore.debugStationaryModels();
+
     engine->shaders.pbrShader.changeLightSource(ls.color, ls.position);
-    engine->shaders.pbrShader.initialUpload();
+    engine->shaders.pbrShader.initialUpload(true);
 
     gatherUIDetails();
 
@@ -282,6 +277,7 @@ void Forest::prepareFrame(FrameResources* fr)
         //object->enabled = false;
     }
     engine->shaders.lineShader.clearLocalLines(tr);
+    //engine->mstore.debugGraphics(tr, true, false, false, false);
     // cube
     CubeShader::UniformBufferObject cubo{};
     CubeShader::UniformBufferObject cubo2{};
@@ -306,31 +302,6 @@ void Forest::prepareFrame(FrameResources* fr)
     //Log("Camera position: " << pubo.camPos.x << " " << pubo.camPos.y << " " << pubo.camPos.z << endl); // Camera position: -0.0386716 0.2 0.51695
 
     engine->shaders.pbrShader.uploadToGPU(tr, pubo, pubo2);
-
-    // we only need to update dynamic model UBOs for first few frames, afterwards they remain static
-    if (tr.frameNum < 4) {
-        for (auto& wo : engine->objectStore.getSortedList()) {
-            //Log(" adapt object " << obj.get()->objectNum << endl);
-            //WorldObject *wo = obj.get();
-            PBRShader::DynamicModelUBO* buf = engine->objectStore.startWorking(tr, wo);
-            //PBRShader::DynamicModelUBO* buf = engine->shaders.pbrShader.getAccessToModel(tr, wo->objectNum);
-            // standard model matrix
-            mat4 modeltransform;
-            wo->calculateStandardModelTransform(modeltransform);
-            buf->model = modeltransform;
-            buf->params[0].intensity = 2.0f; // adjust sun light intensity
-            //if (wo->objectNum == 1) {
-            //    Log(" object 1 pos: " << wo->pos().x << " " << wo->pos().y << " " << wo->pos().z << endl);
-            //    Log("   bb in buf: " << buf->boundingBox.min.x << " " << buf->boundingBox.min.y << " " << buf->boundingBox.min.z << " - "
-            //        << buf->boundingBox.max.x << " " << buf->boundingBox.max.y << " " << buf->boundingBox.max.z << endl);
-            //}
-            //buf->boundingBox = wo->perFrameBB;
-            if (!object->enabled)   buf->disableRendering();
-            if (wo->enableDebugGraphics) engine->meshStore.debugGraphics(wo, tr, modeltransform, true, false, false, false);
-            engine->objectStore.stopWorking(tr, wo);
-        }
-        engine->shaders.pbrShader.copyStagingDynamicUBO(tr);
-    }
 
     // lines
     engine->shaders.lineShader.prepareAddLines(tr);
@@ -412,9 +383,9 @@ void Forest::gatherUIDetails()
 {
     details.clear();
     totalObjects = 0;
-    for (const auto& biomeObject : engine->objectStore.getWorldCreator()->biomeObjects) {
-        MeshInfo* mesh = engine->meshStore.getMesh(biomeObject.Name);
-        if (mesh == nullptr) {
+    for (const auto& biomeObject : worldCreator.biomeObjects) {
+        int index = engine->mstore.findMeshFileIndexByID(biomeObject.Name);
+        if (index < 0) {
             continue;
         }
         const auto& merged = biomeObject.MergedParsedTile;

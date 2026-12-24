@@ -8,6 +8,7 @@ void PBRShader::init(ShadedPathEngine& engine, ShaderState& shaderState)
 	resources.setResourceDefinition(&vulkanResourceDefinition);
 
 	// create shader modules
+	//taskShaderModule = resources.createShaderModule("test.task.spv");
 	taskShaderModule = resources.createShaderModule("pbr.task.spv");
 	meshShaderModule = resources.createShaderModule("pbr.mesh.spv");
 	fragShaderModule = resources.createShaderModule("pbr.frag.spv");
@@ -17,7 +18,7 @@ void PBRShader::init(ShadedPathEngine& engine, ShaderState& shaderState)
 	alignedDynamicUniformBufferSize = global->calcConstantBufferSize(sizeof(DynamicModelUBO));
 
 	// push constants
-	pushConstantRanges.push_back(pbrPushConstantRange);
+	pushConstantRanges.push_back(gpuMemoryPushConstantRange);
 
 
 	int fl = engine.getFramesInFlight();
@@ -44,119 +45,72 @@ void PBRShader::initSingle(FrameResources& tr, ShaderState& shaderState)
 
 void PBRShader::initialUpload(bool listUploadedMeshes)
 {
-	// upload all meshes from store:
-    engine->meshStore.fillPushConstants(&pushConstants);
-	auto& list = engine->meshStore.getSortedList();
-	for (auto meshptr : list) {
-		engine->meshStore.uploadMesh(meshptr);
-	}
-	if (listUploadedMeshes) {
-		Log("" << list.size() << " uploaded meshes:\n");
-		int i = 0;
-		for (auto meshptr : list) {
-			Log(" " << i << " ");
-			meshptr->logInfoLine();
-			i++;
-		}
+	// debug:
+	//for (uint32_t i = 0; i < 2; i++) {
+	//	auto* m = engine->mstore.getGPUModel(ModelIndex{ i });
+ //       Log("GPUModel " << i << " " << endl);
+ //       if (i == 1) {
+ //           m->materialIndex = MaterialIndex{1};
+ //           m->material_lod_category = 2;
+	//		m->model[0][0] = 3.0f; m->model[0][1] = 4.0f; m->model[0][2] = 5.0f; m->model[0][3] = 6.0f;
+	//		m->model[1][0] = 7.0f; m->model[1][1] = 7.1f; m->model[1][2] = 8.0f; m->model[1][3] = 9.0f;
+	//		m->model[2][0] = 13.0f; m->model[2][1] = 14.0f; m->model[2][2] = 15.0f; m->model[2][3] = 16.0f;
+	//		m->model[3][0] = 23.0f; m->model[3][1] = 24.0f; m->model[3][2] = 25.0f; m->model[3][3] = 26.0f;
+	//	}
+	//}
+	// new
+	engine->globalRendering.gpuMemory.fillGPUMemoryAddressConstants(&gpuAddresses);
+	engine->mstore.uploadAllMeshes();
+	engine->globalRendering.gpuMemory.flushAllBuffers();
+}
+
+bool PBRShader::checkFrameParamsSetup() const
+{
+	TextureInfo* tiBrdflut = engine->textureStore.findTextureById(engine->textureStore.BRDFLUT_TEXTURE_ID);
+	TextureInfo* tiIrradiance = engine->textureStore.findTextureById(engine->textureStore.IRRADIANCE_TEXTURE_ID);
+	TextureInfo* tiPrefileterdEnv = engine->textureStore.findTextureById(engine->textureStore.PREFILTEREDENV_TEXTURE_ID);
+    if (tiBrdflut == nullptr || tiIrradiance == nullptr || tiPrefileterdEnv == nullptr) {
+        return false;
     }
+	return true;
 }
 
-void PBRShader::fillTextureIndexesFromMesh(PBRTextureIndexes& ind, MeshInfo* mesh)
+void PBRShader::fillStandardFrameParams(GPUFrameParam& param)
 {
-	ind.baseColor = mesh->baseColorTexture ? mesh->baseColorTexture->index : -1;
-	ind.metallicRoughness = mesh->metallicRoughnessTexture ? mesh->metallicRoughnessTexture->index : -1;
-	ind.normal = mesh->normalTexture ? mesh->normalTexture->index : -1;
-	ind.occlusion = mesh->occlusionTexture ? mesh->occlusionTexture->index : -1;
-	ind.emissive = mesh->emissiveTexture ? mesh->emissiveTexture->index : -1;
-}
-
-void PBRShader::checkForGpuLodCompatibility(WorldObject* wo)
-{
-    if (!engine->meshStore.isGPULodCompatible(wo)) Error("PBRShader: Object " + wo->mesh->id + " is not compatible with GPU LOD rendering!");
-}
-
-void PBRShader::prefillModelParametersSingleMesh(FrameResources& fr, MeshInfo* mi, WorldObject* obj, int uboIndex)
-{
-	//Log(" WorldObject texture count: " << obj->mesh->textureInfos.size() << endl);
-	if (mi->flags.hasFlag(MeshFlags::MESH_TYPE_NO_TEXTURES)) {
-		return;
-	}
-
 	TextureInfo* tiBrdflut = engine->textureStore.getTexture(engine->textureStore.BRDFLUT_TEXTURE_ID);
 	TextureInfo* tiIrradiance = engine->textureStore.getTexture(engine->textureStore.IRRADIANCE_TEXTURE_ID);
 	TextureInfo* tiPrefileterdEnv = engine->textureStore.getTexture(engine->textureStore.PREFILTEREDENV_TEXTURE_ID);
 
-	PBRShader::DynamicModelUBO* buf = engine->shaders.pbrShader.getAccessToModel(fr, uboIndex);
-	buf->objectNum = obj->objectNum;
-	PBRTextureIndexes ind;
-	fillTextureIndexesFromMesh(ind, mi);
-	if (ind.baseColor == 9) {
-		// 9 10 13 12 11 --> 1 2 5 4 3
-		//ind.baseColor = 1; // override for testing
-		//ind.metallicRoughness = 2;
-		//ind.normal = 5;
-		//ind.occlusion = 4;
-		//ind.emissive = 3;
-	}
-	buf->indexes = ind;
-	buf->jointcount = 0;
-	shaderValuesParams params;
-	params.prefilteredCubeMipLevels = tiPrefileterdEnv->vulkanTexture.levelCount;
-	//params.lightDir = glm::vec4(
-	//	sin(glm::radians(lightSource.rotation.x)) * cos(glm::radians(lightSource.rotation.y)),
-	//	sin(glm::radians(lightSource.rotation.y)),
-	//	cos(glm::radians(lightSource.rotation.x)) * cos(glm::radians(lightSource.rotation.y)),
-	//	0.0f);
-	params.lightDir = glm::vec4(glm::normalize(lightSource.position), 0.0f);
-    // mimic Vulkan-glTF-PBR github sample light direction
-	//params.lightDir = glm::vec4(0.739942074, -0.642787576, 0.198266909, 0.00000000);
-	buf->params[0] = params;
-	buf->meshNumber = mi->meshNum;
-	buf->material = mi->material;
-	buf->material.baseColorTextureSet = ind.baseColor;
-	buf->material.physicalDescriptorTextureSet = ind.metallicRoughness;
-	buf->material.normalTextureSet = ind.normal;
-	buf->material.occlusionTextureSet = ind.occlusion;
-	buf->material.emissiveTextureSet = ind.emissive;
-	buf->material.brdflut = tiBrdflut->index;
-	buf->material.irradiance = tiIrradiance->index;
-	buf->material.envcube = tiPrefileterdEnv->index;
-	//buf->material.texCoordSets.specularGlossiness = 27;
-	// calc and set bounding box from mesh data
-	BoundingBox box;
-	mi->getBoundingBox(box);
-	buf->boundingBox = box;
-	if (obj->useGpuLod) {
-		buf->enableGpuLodRendering();
-		buf->objPos = obj->pos();
-		checkForGpuLodCompatibility(obj);
-		// this check is probably obsolete, as we set objPos here
-		if (std::isnan(buf->objPos.x) || std::isnan(buf->objPos.y) || std::isnan(buf->objPos.z)) {
-			if (obj->enabled) {
-				Error("PBRShader: object position not set in UBO");
-			}
-			else {
-				Log("WARNING: PBRShader: object position not set in UBO. Be sure to set objPos before enabling this object\n");
-			}
-		}
-	}
+    if (tiBrdflut == nullptr || tiIrradiance == nullptr || tiPrefileterdEnv == nullptr) {
+        Error("PBRShader: Missing required textures for PBR rendering. Make sure to load BRDF LUT, irradiance and prefiltered environment textures before calling fillStandardFrameParams()");
+        return; // keep compiler happy
+    }
+    param.brdflut = tiBrdflut->index;
+    param.irradiance = tiIrradiance->index;
+    param.envcube = tiPrefileterdEnv->index;
+	param.prefilteredCubeMipLevels = tiPrefileterdEnv->vulkanTexture.levelCount;
 }
 
-void PBRShader::prefillModelParameters(FrameResources& fr)
+void PBRShader::setFrameParam(const GPUFrameParam param, int index)
 {
-	auto& objs = engine->objectStore.getSortedList();
-	for (auto obj : objs) {
-		int uboIndex = obj->dynamicModelUBOIndex;
-		prefillModelParametersSingleMesh(fr, obj->mesh, obj, uboIndex++);
-		// test prim visitor:
-		engine->objectStore.forEachAdditionalPrimitiveMesh(obj, [&](MeshInfo* primMesh) {
-			// do something with primMesh
-            Log(" PBRShader prefillModelParameters: additional primitive mesh found: " << primMesh->name << " mesh index: " << primMesh->gltfMeshIndex << " prim index: " << primMesh->gltfPrimitiveIndex << "\n");
-			prefillModelParametersSingleMesh(fr, primMesh, obj, uboIndex++);
-		});
-
+	uint32_t count = engine->globalRendering.gpuMemory.getElementCount(BufferType::FrameParams);
+	if (count == 0) {
+        // GPUFrameParam array is unintialized, so we need to initialize it first
+		for (int i = 0; i < MAX_DYNAMIC_LIGHTS; i++) {
+			// Initialize each GPUFrameParam here
+            GPUFrameParam defaultParam;
+            engine->globalRendering.gpuMemory.appendElement(BufferType::FrameParams, defaultParam);
+		}
 	}
 
+    // we are sure to have an initialized array of GPUFrameParam, now we check if index is valid
+    if (index < 0 || index >= MAX_DYNAMIC_LIGHTS) {
+        Error("PBRShader: Trying to set GPUFrameParam for invalid index " + std::to_string(index));
+        return;
+    }
+	GPUFrameParam* gpuFrameParam = engine->mstore.getGPUFrameParam(0);
+	*gpuFrameParam = param;
+    engine->globalRendering.gpuMemory.updateElement(BufferType::FrameParams, param, 0);
 }
 
 void PBRShader::createCommandBuffer(FrameResources& tr)
@@ -172,13 +126,24 @@ void PBRShader::addCommandBuffers(FrameResources* fr, DrawResult* drawResult) {
 }
 
 void PBRShader::uploadToGPU(FrameResources& fr, UniformBufferObject& ubo, UniformBufferObject& ubo2) {
+    //engine->globalRendering.gpuMemory.fillPushConstants(&gpuMemPush); // already done in intialUpload()
+    ubo.gpuMem = gpuAddresses;
+    ubo2.gpuMem = gpuAddresses;
     if (std::isnan(ubo.camPos.x) || std::isnan(ubo.camPos.y) || std::isnan(ubo.camPos.z)) {
         Error("PBRShader: camera position not set in UBO");
     }
     ubo.frameNum = static_cast<uint32_t>(fr.frameNum);
     ubo2.frameNum = ubo.frameNum;
+	ubo.pad0 = 42;
+	ubo.pad1 = 43;
+	ubo.pad2 = 44;
+	//ubo.pad3 = 45;
+	//ubo.pad4 = 46;
 	auto& sub = globalSubShaders[fr.frameIndex];
     sub.uploadToGPU(fr, ubo, ubo2);
+#if defined(_DEBUG)
+	engine->mstore.validate();
+#endif
 }
 
 PBRShader::DynamicModelUBO* PBRShader::getAccessToModel(FrameResources& fr, UINT num)
@@ -187,24 +152,6 @@ PBRShader::DynamicModelUBO* PBRShader::getAccessToModel(FrameResources& fr, UINT
 	char* c_ptr = static_cast<char*>(sub.dynamicUniformBufferCPUMemory);
 	c_ptr += num * alignedDynamicUniformBufferSize;
 	return (DynamicModelUBO*)c_ptr;
-}
-
-PBRShader::DynamicModelUBO* PBRShader::getAccessToModel(FrameResources& tr, WorldObject* wo)
-{
-	return getAccessToModel(tr, wo->dynamicModelUBOIndex);
-}
-
-void PBRShader::copyStagingDynamicUBO(FrameResources& fr)
-{
-	auto& sub = globalSubShaders[fr.frameIndex];
-	auto bufSize = alignedDynamicUniformBufferSize * engine->getMaxObjects();
-	engine->globalRendering.copyBuffer(
-		sub.stagingBuffer,
-		sub.dynamicUniformBuffer,
-		bufSize,
-		0,
-		GlobalRendering::QueueSelector::GRAPHICS
-	);
 }
 
 PBRShader::~PBRShader()
@@ -389,8 +336,6 @@ void PBRSubShader::initSingle(FrameResources& tr, ShaderState& shaderState)
 
 void PBRSubShader::allocateCommandBuffer(FrameResources& tr, VkCommandBuffer* cmdBufferPtr, const char* debugName)
 {
-	pbrShader->prefillModelParameters(tr);
-
 	auto& device = engine->globalRendering.device;
 	auto& global = engine->globalRendering;
 	auto& shaders = engine->shaders;
@@ -421,9 +366,6 @@ void PBRSubShader::createGlobalCommandBufferAndRenderPass(FrameResources& tr, bo
 	}
 	allocateCommandBuffer(tr, &commandBuffer, "PBR COMMAND BUFFER");
 
-    // always handle descriptors before recording commands:
-	auto& objs = engine->objectStore.getSortedList();
-
 	VkCommandBufferBeginInfo beginInfo{};
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
 	beginInfo.flags = 0; // Optional
@@ -441,28 +383,43 @@ void PBRSubShader::createGlobalCommandBufferAndRenderPass(FrameResources& tr, bo
 
 	renderPassInfo.clearValueCount = 0;
 
-	assert(pbrShader->pushConstants.baseAddressIndices != 0);
-	assert(pbrShader->pushConstants.baseAddressInfos != 0);
-	PBRPushConstants* push = &pbrShader->pushConstants;
 	vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-    uint64_t meshStorageBufferDeviceAddress = engine->globalRendering.getCurrentGPUMemoryChunk()->address;
-	vkCmdPushConstants(
-		commandBuffer,
-		pipelineLayout,
-		VK_SHADER_STAGE_TASK_BIT_EXT | VK_SHADER_STAGE_MESH_BIT_EXT,
-		0,
-		sizeof(PBRPushConstants),
-		push // your buffer address
-	);
+
+	// init recording vars:
+	recording_cull_mode = VK_CULL_MODE_NONE;
+	
+	// set all entries we need for all objects
+	vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, graphicsPipeline);
+	vkCmdSetCullMode(commandBuffer, recording_cull_mode);
+	// bind global texture array:
+	vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 1, 1, &engine->textureStore.descriptorSet, 0, nullptr);
+
+	// bind shader descriptor set:
+	vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSet, 0, nullptr);
+
 	// add draw commands for all valid objects:
-	for (auto obj : objs) {
+	Log("PBRSubShader fixed models: " << engine->mstore.getSceneObjectCount() << std::endl);
+	for (int32_t objNum = 0; objNum < engine->mstore.getSceneObjectCount(); objNum++) {
+		SceneObject* obj = engine->mstore.getSceneObject(objNum);
+		recordDrawCommand(commandBuffer, tr, obj, false, update);
+	}
+	// add moving objects:
+	for (int32_t objNum = 0; objNum < engine->mstore.getMovingSceneObjectCount(); objNum++) {
+		SceneObject* obj = engine->mstore.getMovingSceneObject(objNum);
 		recordDrawCommand(commandBuffer, tr, obj, false, update);
 	}
 	vkCmdEndRenderPass(commandBuffer);
 	if (engine->isStereo()) {
 		renderPassInfo.framebuffer = framebuffer2;
 		vkCmdBeginRenderPass(commandBuffer, &renderPassInfo, VK_SUBPASS_CONTENTS_INLINE);
-		for (auto obj : objs) {
+		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSet2, 0, nullptr);
+		for (int32_t objNum = 0; objNum < engine->mstore.getSceneObjectCount(); objNum++) {
+			SceneObject* obj = engine->mstore.getSceneObject(objNum);
+			recordDrawCommand(commandBuffer, tr, obj, true, update);
+		}
+		// add moving objects:
+		for (int32_t objNum = 0; objNum < engine->mstore.getMovingSceneObjectCount(); objNum++) {
+			SceneObject* obj = engine->mstore.getMovingSceneObject(objNum);
 			recordDrawCommand(commandBuffer, tr, obj, true, update);
 		}
 		vkCmdEndRenderPass(commandBuffer);
@@ -490,53 +447,38 @@ void PBRSubShader::uploadToGPU(FrameResources& tr, PBRShader::UniformBufferObjec
 	}
 }
 
-void PBRSubShader::recordDrawCommandInternal(VkCommandBuffer& commandBuffer, FrameResources& fr, MeshInfo* meshInfo, WorldObject* wo, bool isRightEye, bool update)
+void PBRSubShader::recordDrawCommandInternal(VkCommandBuffer& commandBuffer, FrameResources& tr, GPUMeshInfo* meshInfo, SceneObject* obj, bool isRightEye, bool update)
 {
-	vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, graphicsPipeline);
-	// Set the cull mode dynamically
-	VkCullModeFlags cullMode = meshInfo->isDoubleSided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
-	vkCmdSetCullMode(commandBuffer, cullMode);
-
-	//auto buf = pbrShader->getAccessToModel(fr, objNum);
-    int objDynIndex = wo->dynamicModelUBOIndex + meshInfo->gltfPrimitiveIndex;
-	PBRShader::DynamicModelUBO* buf = pbrShader->getAccessToModel(fr, objDynIndex);
-
-	//buf->flags = 0; // regular PBR rendering, do not overwrite pre-set flags
-	if (meshInfo->flags.hasFlag(MeshFlags::MESH_TYPE_NO_TEXTURES)) {
-		buf->flags |= PBRShader::MODEL_RENDER_FLAG_USE_VERTEX_COLORS; // no textures, use vertex colors
-	}
-	if (meshInfo->flags.hasFlag(MeshFlags::MESHLET_DEBUG_COLORS)) {
-		buf->flags |= PBRShader::MODEL_RENDER_FLAG_USE_VERTEX_COLORS; // no textures, use vertex colors
+	// be sure to push model index, not mesh index!!
+	ModelIndex modelIndex = engine->mstore.getModelIndexForMesh(obj, meshInfo->index);
+    assert(modelIndex.isValid());
+	pbrShader->drawPush.objectNum = modelIndex.raw();
+    pbrShader->drawPush.isMovingObject = obj->flags.hasFlag(MeshFlags::RENDER_TYPE_MOVING) ? 1 : 0;
+	vkCmdPushConstants(commandBuffer, pipelineLayout, gpuMemoryPushConstantRange.stageFlags, 0, sizeof(PBRShader::DrawPushConstants), &pbrShader->drawPush);
+	GPUMaterial* material = engine->mstore.getGPUMaterial(meshInfo->material);
+	VkCullModeFlags cullMode = material->isDoubleSided ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT;
+	// only change cull mode if necessary
+	if (cullMode != recording_cull_mode) {
+		recording_cull_mode = cullMode;
+		vkCmdSetCullMode(commandBuffer, recording_cull_mode);
 	}
 
+	MeshInfoMetadata* meta = engine->mstore.getMeshMetadata(meshInfo->index);
 	// meshlet resources:
-	// set meshlet count, not the best code location here, but should do
-	if (meshInfo->outMeshletDesc.size() > 0) {
-		buf->meshletsCount = static_cast<uint32_t>(meshInfo->outMeshletDesc.size());
+	// check HW meshlet support
+	int32_t meshletCount = meshInfo->meshletCount;
+	if (meshletCount > 0) {
+		//buf->meshletsCount = static_cast<uint32_t>(meshInfo->outMeshletDesc.size()); TODO check
 		// assert that the meshlet count is less than the max task work group count
-		bool okTasks = buf->meshletsCount < engine->globalRendering.globalDeviceInfo.meshShaderProperties.maxTaskWorkGroupCount[0];
-		bool okMeshlets = buf->meshletsCount < engine->globalRendering.globalDeviceInfo.meshShaderProperties.maxMeshWorkGroupCount[0];
+		bool okTasks = meshletCount < engine->globalRendering.globalDeviceInfo.meshShaderProperties.maxTaskWorkGroupCount[0];
+		bool okMeshlets = meshletCount < engine->globalRendering.globalDeviceInfo.meshShaderProperties.maxMeshWorkGroupCount[0];
 		if (!okTasks || !okMeshlets) {
-			Error("Meshlet count " + to_string(buf->meshletsCount) + " exceeds device limits: max task work groups " + to_string(engine->globalRendering.globalDeviceInfo.meshShaderProperties.maxTaskWorkGroupCount[0]) +
+			Error("Meshlet count " + to_string(meshletCount) + " exceeds device limits: max task work groups " + to_string(engine->globalRendering.globalDeviceInfo.meshShaderProperties.maxTaskWorkGroupCount[0]) +
 				", max mesh work groups " + to_string(engine->globalRendering.globalDeviceInfo.meshShaderProperties.maxMeshWorkGroupCount[0]) +
-				" for object " + to_string(wo->dynamicModelUBOIndex));
+				" for object " + engine->mstore.getGPUModelString(obj));
 		}
 	}
-	// bind global texture array:
-	vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 1, 1, &engine->textureStore.descriptorSet, 0, nullptr);
-
-	// bind descriptor sets:
-	// One dynamic offset per dynamic descriptor to offset into the ubo containing all model matrices
-	uint32_t dynamicOffset = static_cast<uint32_t>(objDynIndex * pbrShader->alignedDynamicUniformBufferSize);
-	if (!isRightEye) {
-		// left eye
-		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSet, 1, &dynamicOffset);
-	}
-	else {
-		// right eye
-		vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &descriptorSet2, 1, &dynamicOffset);
-	}
-	if (meshInfo->outMeshletDesc.size() > 0) {
+	if (meshletCount > 0) {
 		// groupCountX, groupCountY, groupCountZ: number of workgroups to dispatch
 		// Dispatch one workgroup per meshlet for better driver compatibility
 		//Log("About to call vkCmdDrawMeshTasksEXT with " << obj->mesh->outMeshletDesc.size() << " meshlets" << endl);
@@ -552,25 +494,35 @@ void PBRSubShader::recordDrawCommandInternal(VkCommandBuffer& commandBuffer, Fra
 		}
 	}
 	else {
-		Log("WARNING: No meshlets found for object: " << objDynIndex << " Force enabling debug graphics." << endl);
+		Log("WARNING: No meshlets found for object: " << engine->mstore.getGPUModelString(obj) << " Cannot render. (Maybe force enabling debug graphics.)" << endl);
 		//obj->enableDebugGraphics = true;
 	}
 }
 
-void PBRSubShader::recordDrawCommand(VkCommandBuffer& commandBuffer, FrameResources& fr, WorldObject* obj, bool isRightEye, bool update)
+void PBRSubShader::recordDrawCommand(VkCommandBuffer& commandBuffer, FrameResources& fr, SceneObject* obj, bool isRightEye, bool update)
 {
-    MeshInfo* meshInfo = obj->mesh;
-	MeshInfo* primitiveMesh = engine->meshStore.getNextPrimitiveMeshForObject(obj, nullptr);
-	//primitiveMesh = engine->meshStore.getNextPrimitiveMeshForObject(obj, primitiveMesh);
-	while (primitiveMesh != nullptr) {
-		if (primitiveMesh->outMeshletDesc.size() == 0) {
-			Log("WARNING: No meshlets found for dyn object: " << obj->dynamicModelUBOIndex << " primitive " << primitiveMesh->gltfPrimitiveIndex << " Force enabling debug graphics." << endl);
-			obj->enableDebugGraphics = true;
-			return;
-		}
-		recordDrawCommandInternal(commandBuffer, fr, primitiveMesh, obj, isRightEye, update);
-		primitiveMesh = engine->meshStore.getNextPrimitiveMeshForObject(obj, primitiveMesh);
-	}
+	GPUModel* model = engine->mstore.getGPUModel(obj);
+	GPUMeshInfo* mesh = engine->mstore.getGPUMeshInfo(model->meshNumber);
+	recordDrawCommandInternal(commandBuffer, fr, mesh, obj, isRightEye, update);
+	MeshInfoIndex next = mesh->next;
+	while (next.isValid()) {
+		GPUMeshInfo* nextMesh = engine->mstore.getGPUMeshInfo(next);
+		recordDrawCommandInternal(commandBuffer, fr, nextMesh, obj, isRightEye, update);
+		next = nextMesh->next;
+    }
+
+	//   MeshInfo* meshInfo = obj->mesh;
+	//MeshInfo* primitiveMesh = engine->meshStore.getNextPrimitiveMeshForObject(obj, nullptr);
+	////primitiveMesh = engine->meshStore.getNextPrimitiveMeshForObject(obj, primitiveMesh);
+	//while (primitiveMesh != nullptr) {
+	//	if (primitiveMesh->outMeshletDesc.size() == 0) {
+	//		Log("WARNING: No meshlets found for dyn object: " << obj->dynamicModelUBOIndex << " primitive " << primitiveMesh->gltfPrimitiveIndex << " Force enabling debug graphics." << endl);
+	//		obj->enableDebugGraphics = true;
+	//		return;
+	//	}
+	//	recordDrawCommandInternal(commandBuffer, fr, primitiveMesh, obj, isRightEye, update);
+	//	primitiveMesh = engine->meshStore.getNextPrimitiveMeshForObject(obj, primitiveMesh);
+	//}
 }
 
 void PBRSubShader::destroy()

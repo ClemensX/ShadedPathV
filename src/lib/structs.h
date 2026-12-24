@@ -22,6 +22,7 @@ struct UltimateHeightmapInfo {
 	float maxXZ; // biggest x and z coord
 	float calcDist; // calculated distance between grid lines
 	std::vector<float> gridIndex; // used to calc the right index for given x or z float.
-	WorldObject* terrain = nullptr;
+    SceneObject* terrainScene = nullptr;
+    MeshInfoMetadata* terrainMeshMeta = nullptr;
 };
 

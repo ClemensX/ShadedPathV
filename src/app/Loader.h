@@ -19,8 +19,8 @@ public:
     bool shouldClose() override;
     void handleInput(InputState& inputState) override;
 private:
+    bool runWithStandardAssets = false; // do not use data folder, but use standard assets from engine
     World world;
-    WorldObject *object = nullptr;
     float plus = 0.0f;
     bool shouldStopEngine = false;
     bool enableUI = true;
@@ -31,5 +31,5 @@ private:
     bool firstPersonMode = true;
     bool doRotation = false;
     bool useDefaultNormalLineLength = true; // to use different normal line length for some models
-    bool secondTestObject = true; // load second object for testing
+    bool secondTestObject = false; // load second object for testing
 };

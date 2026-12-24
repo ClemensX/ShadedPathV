@@ -1,6 +1,6 @@
 #pragma once
 // render some lines in device coordinates to visualize Vulkan Normalized Device Coordinates (NDC Coordinates)
-class DeviceCoordApp : ShadedPathApplication, public AppSupport
+class DeviceCoordApp : public ShadedPathApplication, public AppSupport
 {
 public:
     void init();

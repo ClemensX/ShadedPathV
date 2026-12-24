@@ -111,16 +111,6 @@ private:
 	std::unordered_map<VkSamplerCreateInfo, VkSampler, SamplerCreateInfoHash, SamplerCreateInfoEqual> cache;
 };
 
-// hold info for GPU memory chunks allocated (only one atm...)
-struct GPUMemoryChunk {
-    int chunkNumber = -1;
-	VkBuffer buffer = nullptr;
-	VkDeviceMemory memory = nullptr;
-    VkDeviceAddress address = 0;
-	uint64_t size = 0;
-	uint64_t nextFreePos = 0;
-	void reset() { nextFreePos = 0; }
-};
 // global resources that are not changed in rendering threads.
 class GlobalRendering : public EngineParticipant
 {
@@ -128,6 +118,7 @@ public:
 	GlobalRendering(ShadedPathEngine* s) {
 		Log("GlobalRendering c'tor\n");
         setEngine(s);
+		gpuMemory.init(s);
 		// log vulkan version as string
 		Log("Vulkan API Version: " << getVulkanAPIString().c_str() << std::endl);
 	};
@@ -135,6 +126,7 @@ public:
 	~GlobalRendering() {
 		Log("GlobalRendering destructor\n");
 		//samplerCache.~SamplerCache();
+        gpuMemory.cleanup();
 		for (auto& chunk : gpuMemoryChunks) {
 			if (chunk.buffer != nullptr) {
 				vkDestroyBuffer(device, chunk.buffer, nullptr);
@@ -348,13 +340,14 @@ public:
 		return ret;
 	}
 
+	GPUMemory gpuMemory;
     std::vector<GPUMemoryChunk> gpuMemoryChunks;
 	void createGPUMemoryChunk(VkDeviceSize bufferSize) {
 		//VkDeviceSize bufferSize = engine.getMeshStorageSize();
 		bufferSize = minAlign(bufferSize, 16);
 		GPUMemoryChunk chunk;
         chunk.chunkNumber = (int)gpuMemoryChunks.size();
-        std::string dbgName = "global GPU memory chunk " + chunk.chunkNumber;
+        std::string dbgName = "global GPU memory chunk " + std::to_string(chunk.chunkNumber);
 		createBuffer(bufferSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_2_SHADER_DEVICE_ADDRESS_BIT, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT,
 			chunk.buffer, chunk.memory, dbgName);
 		chunk.address = getBufferDeviceAddress(chunk.buffer);

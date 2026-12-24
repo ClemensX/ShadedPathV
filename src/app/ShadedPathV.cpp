@@ -7,8 +7,6 @@
 #include "LineApp.h"
 #include "SimpleApp.h"
 #include "DeviceCoordApp.h"
-#include "GeneratedTexturesApp.h"
-#include "gltfTerrainApp.h"
 #include "gltfObjectsApp.h"
 #include "glbLodMerger.h"
 #include "BillboardDemo.h"
@@ -17,9 +15,10 @@
 #include "incoming.h"
 #include "LandscapeGenerator.h"
 #include "Loader.h"
-#include "MeshManager.h"
 #include "Rocks.h"
 #include "Forest.h"
+#include "SceneEditor.h"
+#include "LODEditor.h"
 
 int mainOne(int argc, char* argv[]);
 int mainTwo(int argc, char* argv[]);
@@ -38,8 +37,6 @@ int mainOne(int argc, char* argv[])
     //LineApp app; // vr ok
     //SimpleApp app; // vr ok (some stuttering - will not be investigated)
     //DeviceCoordApp app; // vr not supported
-    //gltfTerrainApp app; // vr ok
-    //GeneratedTexturesApp app; // TODO: does not even work in 2D
     //gltfObjectsApp app; // vr ok, also skybox
     //BillboardDemo app; // vr ok
     //TextureViewer app; // vr ok
@@ -47,10 +44,12 @@ int mainOne(int argc, char* argv[])
     //Incoming app;
     //LandscapeGenerator app; // vr ok with limited support
     //Loader app;
-    //MeshManager app;
     //Rocks app;
-    Forest app;
+    //Forest app;
     //glbLodMerger app; // vr not supported
+    //LODEditor app;
+
+    SceneEditor app;
 
     Log("main() start!\n");
     if (app.isCLITool) {
@@ -75,12 +74,14 @@ int mainOne(int argc, char* argv[])
         .configureParallelAppDrawCalls(2)
         .setMaxTextures(50)
         .setMaxMeshes(1000)
-        .setMeshStorageSizeGB(0.19999f) //        .setMeshStorageSizeGB(3.9999f)
+        .setMaxCollections(100)
+        .setMeshStorageSizeGB(1.29999f) //        .setMeshStorageSizeGB(3.9999f)
         //.setMeshStorageSizeGB(4.0f)
         //.setFixedPhysicalDeviceIndex(1) // if GPU card is available it should be device 0. device 1 is usually the integrated Intel/AMD GPU
         //.enableGlobalWireframe()
         .enableMeshShader()
         .setMaxObjects(301000)
+        .setMaxMovingObjects(500)
         ;
 
     engine.initGlobal();

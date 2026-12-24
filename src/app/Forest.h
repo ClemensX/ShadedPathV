@@ -22,7 +22,7 @@ public:
     void gatherUIDetails();
 private:
     World world;
-    WorldObject *object = nullptr;
+    MeshInfoMetadata* terrainMeta = nullptr;
     float plus = 0.0f;
     bool shouldStopEngine = false;
     bool enableUI = true;
@@ -41,4 +41,6 @@ private:
         int count = 0;
     };
     std::vector<Details> details;
+    void setLODCategoryOfFirstMesh(MeshFile* meshFile, int category);
+    WorldCreator worldCreator;
 };

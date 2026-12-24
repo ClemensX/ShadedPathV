@@ -1,7 +1,7 @@
 #pragma once
 
 // example for loading and rendering gltf models
-class gltfObjectsApp : ShadedPathApplication, public AppSupport
+class gltfObjectsApp : public ShadedPathApplication, public AppSupport
 {
 public:
     void run(ContinuationInfo* cont) override;
@@ -20,8 +20,8 @@ public:
     void handleInput(InputState& inputState) override;
 private:
     World world;
-    WorldObject *bottleX = nullptr;
-    WorldObject* grass = nullptr;
+    SceneObject *bottleX = nullptr;
+    SceneObject* grass = nullptr;
     float plus = 0.0f;
     bool shouldStopEngine = false;
     bool enableLines = true;

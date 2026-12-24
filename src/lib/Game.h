@@ -18,7 +18,7 @@ public:
     void setPhase(int p) {
         for (int i = 0; i < gamePhases.size(); i++) {
             if (gamePhases[i].phase == p) {
-                Log("Setting game phase to " << gamePhases[i].name);
+                Log("Setting game phase to " << gamePhases[i].name << std::endl);
                 currentPhase = &gamePhases[i];
                 return;
             }

@@ -1,7 +1,9 @@
 
 #include "mainheader.h"
 #include "test.h"
-#include <gtest/gtest.h>
+#include "../app/IncomingIntersection.h"
+#include "miniaudio/miniaudio.h"
+//#include <gtest/gtest.h>
 
 
 using namespace std;
@@ -13,27 +15,21 @@ using namespace glm;
 // we need to change working directory for all non-trivial engine tests.
 // Especially for tests that check log files.
 // each test runs in a sub folder with it's name, e.g. build\src\test\Debug\Logs"
-class WorkingDirectoryTest : public ::testing::Test {
-protected:
-    void SetUp() override {
-        const ::testing::TestInfo* test_info = ::testing::UnitTest::GetInstance()->current_test_info();
-        std::string test_name = test_info->name();
-        original_path = std::filesystem::current_path();
-        test_directory = test_name;
-        if (!std::filesystem::exists(test_directory)) {
-            std::filesystem::create_directories(test_directory);
-        }
-        std::filesystem::current_path(test_directory);
+// Implementation of WorkingDirectoryTest
+void WorkingDirectoryTest::SetUp() {
+    const ::testing::TestInfo* test_info = ::testing::UnitTest::GetInstance()->current_test_info();
+    std::string test_name = test_info->name();
+    original_path = std::filesystem::current_path();
+    test_directory = test_name;
+    if (!std::filesystem::exists(test_directory)) {
+        std::filesystem::create_directories(test_directory);
     }
+    std::filesystem::current_path(test_directory);
+}
 
-    void TearDown() override {
-        std::filesystem::current_path(original_path);
-    }
-
-private:
-    std::filesystem::path original_path;
-    std::filesystem::path test_directory;
-};
+void WorkingDirectoryTest::TearDown() {
+    std::filesystem::current_path(original_path);
+}
 
 class UtilTest : public WorkingDirectoryTest {};
 class EngineTest : public WorkingDirectoryTest {};
@@ -41,8 +37,173 @@ class EngineImageConsumer : public WorkingDirectoryTest {};
 class MeshletTest : public WorkingDirectoryTest {};
 class MeshStoreTestDynamic : public WorkingDirectoryTest {};
 
-static void minimalEngineInitialization(ShadedPathEngine* engine, int maxMeshes = -1) {
-    engine->files.findAssetFolder("data");
+extern ma_engine sound_engine;
+
+TEST_F(EngineTest, NonSpatialEffectsIgnoreListenerAndPreserveDefaults) {
+    ma_engine_config config = ma_engine_config_init();
+    config.noDevice = MA_TRUE;
+    config.channels = 2;
+    config.sampleRate = 48000;
+    ASSERT_EQ(ma_engine_init(&config, &sound_engine), MA_SUCCESS);
+
+    std::vector<float> samples(48000, 0.1f);
+    ma_audio_buffer source;
+    ma_audio_buffer_config sourceConfig = ma_audio_buffer_config_init(ma_format_f32, 1, samples.size(), samples.data(), nullptr);
+    ASSERT_EQ(ma_audio_buffer_init(&sourceConfig, &source), MA_SUCCESS);
+    {
+        ShadedPathEngine engine;
+        minimalEngineInitialization(&engine, 50, "test_samples");
+        ma_sound* effect = new ma_sound;
+        ASSERT_EQ(ma_sound_init_from_data_source(&sound_engine, &source, 0, nullptr, effect), MA_SUCCESS);
+        engine.sound.sounds["effect"].masound = effect;
+        engine.sound.enabled = true;
+        engine.sound.playSound("effect", EFFECT, 1.0f, 0, SoundSpatialization::NonSpatial);
+        ASSERT_FALSE(ma_sound_is_spatialization_enabled(effect));
+        EXPECT_FLOAT_EQ(ma_sound_get_volume(effect), 1.0f);
+
+        std::vector<float> first(256);
+        std::vector<float> second(256);
+        ma_engine_listener_set_position(&sound_engine, 0, 100.0f, 20.0f, -300.0f);
+        ma_engine_listener_set_direction(&sound_engine, 0, 1.0f, 0.0f, 0.0f);
+        ASSERT_EQ(ma_engine_read_pcm_frames(&sound_engine, first.data(), 128, nullptr), MA_SUCCESS);
+        ma_engine_listener_set_position(&sound_engine, 0, -200.0f, 0.0f, 100.0f);
+        ma_engine_listener_set_direction(&sound_engine, 0, 0.0f, 0.0f, 1.0f);
+        ASSERT_EQ(ma_engine_read_pcm_frames(&sound_engine, second.data(), 128, nullptr), MA_SUCCESS);
+        EXPECT_GT(first.back(), 0.0f);
+        for (size_t i = 2; i < first.size(); ++i) EXPECT_NEAR(first[i], second[i], 1e-6f);
+        EXPECT_NEAR(second[254], second[255], 1e-6f);
+
+        engine.sound.playSound("effect", EFFECT);
+        EXPECT_TRUE(ma_sound_is_spatialization_enabled(effect));
+        engine.sound.playSound("effect", EFFECT, 1.0f, 0, SoundSpatialization::NonSpatial);
+        EXPECT_FALSE(ma_sound_is_spatialization_enabled(effect));
+        engine.sound.playSound("effect", MUSIC);
+        EXPECT_FALSE(ma_sound_is_spatialization_enabled(effect));
+    }
+    ma_audio_buffer_uninit(&source);
+}
+
+TEST(IncomingIntersection, SegmentBoundsAndEntry) {
+    BoundingBox box;
+    box.min = vec3(-1.0f);
+    box.max = vec3(1.0f);
+    auto entry = incomingSegmentBoxEntry(vec3(-2.0f, 0.0f, 0.0f), vec3(2.0f, 0.0f, 0.0f), box);
+    ASSERT_TRUE(entry);
+    EXPECT_FLOAT_EQ(*entry, 0.25f);
+    entry = incomingSegmentBoxEntry(vec3(0.0f), vec3(2.0f, 0.0f, 0.0f), box);
+    ASSERT_TRUE(entry);
+    EXPECT_FLOAT_EQ(*entry, 0.0f);
+    EXPECT_FALSE(incomingSegmentBoxEntry(vec3(-2.0f, 2.0f, 0.0f), vec3(2.0f, 2.0f, 0.0f), box));
+    EXPECT_FALSE(incomingSegmentBoxEntry(vec3(-3.0f, 0.0f, 0.0f), vec3(-2.0f, 0.0f, 0.0f), box));
+}
+
+TEST(CameraPositioner, SceneObjectFollowsCameraOrientation) {
+    const vec3 cameraPos(2.0f, 3.0f, 4.0f);
+    CameraPositioner_FirstPerson firstPerson;
+    firstPerson.init(nullptr, cameraPos, cameraPos + vec3(1.0f, 0.4f, -1.0f), vec3(0.0f, 1.0f, 0.0f));
+
+    CameraPositioner_HMD hmd;
+    hmd.setPosition(cameraPos);
+    const quat hmdOrientation = quat(vec3(0.3f, -0.5f, 0.2f));
+    hmd.update(0, vec3(0.0f), hmdOrientation, mat4(1.0f), mat4(1.0f), mat4(1.0f));
+
+    CameraPositionerInterface* positioners[] = { &firstPerson, &hmd };
+    const quat cameraRotations[] = { conjugate(firstPerson.getOrientation()), hmdOrientation };
+    const vec3 deltaPos(0.2f, -0.3f, 0.7f);
+    const vec3 deltas[] = { vec3(0.0f), vec3(0.4f, -0.3f, 0.2f) };
+    for (int i = 0; i < 2; ++i) {
+        for (const vec3& delta : deltas) {
+            SceneObject object{};
+            vec3 finalPosition;
+            Movement movement;
+            positioners[i]->moveObjectToCameraSpace(&object, deltaPos, delta, &finalPosition, &movement);
+
+            const vec3 expectedPos = cameraPos + cameraRotations[i] * vec3(deltaPos.x, deltaPos.y, -deltaPos.z);
+            const mat3 expectedRotation = mat3_cast(cameraRotations[i] * quat(delta));
+            const mat3 actualRotation = mat3_cast(quat(object.rot));
+            for (int axis = 0; axis < 3; ++axis) {
+                EXPECT_NEAR(object.pos[axis], expectedPos[axis], 1e-5f);
+                EXPECT_NEAR(finalPosition[axis], expectedPos[axis], 1e-5f);
+                for (int row = 0; row < 3; ++row) {
+                    EXPECT_NEAR(actualRotation[axis][row], expectedRotation[axis][row], 1e-5f);
+                }
+            }
+        }
+    }
+}
+
+TEST(MeshletBounds, VisibleTriangleAtLeftFrustumPlane) {
+    BoundingBox objectBounds;
+    objectBounds.min = glm::vec3(-1.0f);
+    objectBounds.max = glm::vec3(1.0f);
+
+    const glm::vec3 triangle[] = {
+        { -0.001f, 0.0f, 0.5f },
+        { -0.0015f, 0.1f, 0.5f },
+        { -0.05f, 0.0f, 0.4f }
+    };
+    BoundingBox meshletBounds;
+    meshletBounds.min = glm::vec3(-0.05f, 0.0f, 0.4f);
+    meshletBounds.max = glm::vec3(-0.001f, 0.1f, 0.5f);
+
+    const uint64_t packed = Util::packBoundingBox48(meshletBounds, objectBounds);
+    BoundingBox decoded;
+    Util::unpackBoundingBox48(packed, decoded, objectBounds);
+
+    glm::mat4 mvp(1.0f);
+    mvp[3][0] = -0.998f;
+    const glm::vec4 visibleVertex = mvp * glm::vec4(triangle[0], 1.0f);
+    ASSERT_GE(visibleVertex.x, -visibleVertex.w);
+    ASSERT_LE(visibleVertex.x, visibleVertex.w);
+    ASSERT_LE(std::abs(visibleVertex.y), visibleVertex.w);
+    ASSERT_GE(visibleVertex.z, 0.0f);
+    ASSERT_LE(visibleVertex.z, visibleVertex.w);
+
+    EXPECT_GE(decoded.max.x, triangle[0].x) << "Packed meshlet bounds exclude a visible vertex";
+    // With this translation, max.x is the corner closest to the left clip plane.
+    const glm::vec4 closestCorner = mvp * glm::vec4(decoded.max.x, decoded.max.y, decoded.max.z, 1.0f);
+    EXPECT_GE(closestCorner.x, -closestCorner.w) << "The mesh shader rejects the entire visible meshlet";
+}
+
+TEST(MeshletBounds, PackedBoundsEncloseMinMaxAndFlatAxes) {
+    const glm::vec3 sceneMin(-1.0f, 4.0f, -2.0f);
+    const glm::vec3 sceneMax(1.0f, 4.0f, 2.0f);
+    const glm::vec3 min(-0.997f, 4.0f, -0.001f);
+    const glm::vec3 max(-0.001f, 4.0f, 1.997f);
+    const uint64_t packed = Util::packBoundingBox48(min, max, sceneMin, sceneMax);
+    glm::vec3 decodedMin, decodedMax;
+    Util::unpackBoundingBox48(packed, sceneMin, sceneMax, decodedMin, decodedMax);
+
+    for (int axis = 0; axis < 3; ++axis) {
+        EXPECT_LE(decodedMin[axis], min[axis]) << "axis " << axis;
+        EXPECT_GE(decodedMax[axis], max[axis]) << "axis " << axis;
+    }
+    EXPECT_EQ(decodedMin.y, 4.0f);
+    EXPECT_EQ(decodedMax.y, 4.0f);
+}
+
+TEST(MeshletBounds, DecodingPreservesEndpointsAndLargeRanges) {
+    const glm::vec3 sceneMin(-1.0e20f, -3.0e38f, 0.0f);
+    const glm::vec3 sceneMax(1.0f, 3.0e38f, 0.0f);
+    const glm::vec3 min(-1.0e20f, -1.0e38f, 0.0f);
+    const glm::vec3 max(1.0f, 1.0e38f, 0.0f);
+    const uint64_t packed = Util::packBoundingBox48(min, max, sceneMin, sceneMax);
+    glm::vec3 decodedMin, decodedMax;
+    Util::unpackBoundingBox48(packed, sceneMin, sceneMax, decodedMin, decodedMax);
+
+    for (int axis = 0; axis < 3; ++axis) {
+        EXPECT_TRUE(std::isfinite(decodedMin[axis]));
+        EXPECT_TRUE(std::isfinite(decodedMax[axis]));
+        EXPECT_LE(decodedMin[axis], min[axis]) << "axis " << axis;
+        EXPECT_GE(decodedMax[axis], max[axis]) << "axis " << axis;
+    }
+}
+
+// Shared helper function - REMOVED 'static' keyword
+void minimalEngineInitialization(ShadedPathEngine* engine, int maxMeshes, std::string assetFolderName) {
+    engine->files.findAssetFolder(assetFolderName);
+    engine->setMaxTextures(50);
+    engine->setMaxCollections(15);
     engine->overrideCPUCores(4);
     if (maxMeshes > 0) {
         engine->setMaxMeshes(maxMeshes);
@@ -597,7 +758,7 @@ TEST_F(MeshletTest, BasicValidity) {
         3, 0, 4, 3, 4, 7 // left face
     };
     {
-        MeshletIn in{ vertices, indices, 126, 7 };
+        MeshletIn in{ vertices, indices, 126, 7, {} };
         //MeshletOut out2{ mesh->meshletsForMesh.meshlets, mesh->outMeshletDesc, mesh->outLocalIndexPrimitivesBuffer, mesh->outGlobalIndexBuffer };
         meshlets.calculateTrianglesAndNeighbours(in);
         // test neighbour relations:
@@ -631,12 +792,12 @@ TEST_F(MeshletTest, BasicValidity) {
 
         // create 12 triangles for checking
         std::vector<GlobalMeshletTriangle> chkTriangles = {
-            {0, 1, 2}, {0, 2, 3}, // back face
-            {4, 5, 6}, {4, 6, 7}, // front face
-            {0, 1, 5}, {0, 5, 4}, // bottom face
-            {1, 2, 6}, {1, 6, 5}, // right face
-            {2, 3, 7}, {2, 7, 6}, // top face
-            {3, 0, 4}, {3, 4, 7}  // left face
+            {{0, 1, 2}, {}, {}, {}}, {{0, 2, 3}, {}, {}, {}}, // back face
+            {{4, 5, 6}, {}, {}, {}}, {{4, 6, 7}, {}, {}, {}}, // front face
+            {{0, 1, 5}, {}, {}, {}}, {{0, 5, 4}, {}, {}, {}}, // bottom face
+            {{1, 2, 6}, {}, {}, {}}, {{1, 6, 5}, {}, {}, {}}, // right face
+            {{2, 3, 7}, {}, {}, {}}, {{2, 7, 6}, {}, {}, {}}, // top face
+            {{3, 0, 4}, {}, {}, {}}, {{3, 4, 7}, {}, {}, {}}  // left face
         };
         EXPECT_EQ(12, meshlets.globalTriangles.size());
         for (size_t i = 0; i < chkTriangles.size(); ++i) {
@@ -671,16 +832,23 @@ TEST_F(MeshletTest, ManualCreation) {
         ShadedPathEngine my_engine;
         static ShadedPathEngine* engine = &my_engine;
         minimalEngineInitialization(engine);
-        engine->meshStore.loadMeshCylinder("TestObject", MeshFlagsCollection(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER));
-        MeshInfo* meshInfo = engine->meshStore.getMesh("TestObject");
-        EXPECT_TRUE(meshInfo != nullptr);
-        auto& m4m = meshInfo->meshletsForMesh;
+
+        MeshFlagsCollection meshFlags = MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER;
+        meshFlags.setFlag(MeshFlags::MESHLET_GENERATE);
+        engine->mstore.loadMeshCylinder("TestFile", meshFlags);
+        MeshFile* loaded = engine->mstore.getMeshFileByID("TestFile");
+        GPUMeshInfo* meshInfo = engine->mstore.getGPUMeshInfo(loaded->allMeshes[0].meshIndex);
+        MeshInfoMetadata* meshInfoMeta = engine->mstore.getMeshMetadata(loaded->allMeshes[0].meshIndex);
+
+        EXPECT_TRUE(meshInfo != nullptr && meshInfoMeta != nullptr);
+        EXPECT_TRUE(meshInfoMeta->hasMeshlets());
+        auto& m4m = meshInfoMeta->meshletsForMesh;
 
         // check that we have more triangles and vertices than fit into one single meshlet:
-        EXPECT_TRUE(meshInfo->vertices.size() > GLEXT_MESHLET_VERTEX_COUNT);
-        EXPECT_TRUE(meshInfo->indices.size() / 3 > GLEXT_MESHLET_PRIMITIVE_COUNT);
-        MeshletIn in2{ meshInfo->vertices, meshInfo->indices, GLEXT_MESHLET_PRIMITIVE_COUNT - 1, GLEXT_MESHLET_VERTEX_COUNT };
-        MeshletOut out2{ m4m.meshlets, meshInfo->outMeshletDesc, meshInfo->outLocalIndexPrimitivesBuffer, meshInfo->outGlobalIndexBuffer };
+        EXPECT_TRUE(meshInfoMeta->vertices.size() > GLEXT_MESHLET_VERTEX_COUNT);
+        EXPECT_TRUE(meshInfoMeta->indices.size() / 3 > GLEXT_MESHLET_PRIMITIVE_COUNT);
+        MeshletIn in2{ meshInfoMeta->vertices, meshInfoMeta->indices, GLEXT_MESHLET_PRIMITIVE_COUNT - 1, GLEXT_MESHLET_VERTEX_COUNT, {} };
+        MeshletOut out2{ m4m.meshlets, meshInfoMeta->outMeshletDesc, meshInfoMeta->outLocalIndexPrimitivesBuffer, meshInfoMeta->outGlobalIndexBuffer };
         m4m.calculateTrianglesAndNeighbours(in2);
         EXPECT_TRUE(m4m.verifyGlobalAdjacency(true));
         // check meshlet insertion limits:
@@ -725,14 +893,20 @@ TEST_F(MeshletTest, GreedyAlgorithm) {
         ShadedPathEngine my_engine;
         static ShadedPathEngine* engine = &my_engine;
         minimalEngineInitialization(engine);
-        engine->meshStore.loadMeshCylinder("TestObject", MeshFlagsCollection(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER));
-        MeshInfo* meshInfo = engine->meshStore.getMesh("TestObject");
-        EXPECT_TRUE(meshInfo != nullptr);
-        EXPECT_TRUE(Util::verifyMesh(meshInfo->vertices, meshInfo->indices));
-        auto& m4m = meshInfo->meshletsForMesh;
 
-        MeshletIn in2{ meshInfo->vertices, meshInfo->indices, GLEXT_MESHLET_PRIMITIVE_COUNT - 1, GLEXT_MESHLET_VERTEX_COUNT };
-        MeshletOut out2{ m4m.meshlets, meshInfo->outMeshletDesc, meshInfo->outLocalIndexPrimitivesBuffer, meshInfo->outGlobalIndexBuffer };
+        MeshFlagsCollection meshFlags = MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER;
+        //meshFlags.setFlag(MeshFlags::MESHLET_GENERATE);
+        engine->mstore.loadMeshCylinder("TestFile", meshFlags);
+        MeshFile* loaded = engine->mstore.getMeshFileByID("TestFile");
+        GPUMeshInfo* meshInfo = engine->mstore.getGPUMeshInfo(loaded->allMeshes[0].meshIndex);
+        MeshInfoMetadata* meshInfoMeta = engine->mstore.getMeshMetadata(loaded->allMeshes[0].meshIndex);
+
+        EXPECT_TRUE(meshInfo != nullptr && meshInfoMeta != nullptr);
+        EXPECT_TRUE(Util::verifyMesh(meshInfoMeta->vertices, meshInfoMeta->indices));
+        auto& m4m = meshInfoMeta->meshletsForMesh;
+
+        MeshletIn in2{ meshInfoMeta->vertices, meshInfoMeta->indices, GLEXT_MESHLET_PRIMITIVE_COUNT - 1, GLEXT_MESHLET_VERTEX_COUNT, {} };
+        MeshletOut out2{ m4m.meshlets, meshInfoMeta->outMeshletDesc, meshInfoMeta->outLocalIndexPrimitivesBuffer, meshInfoMeta->outGlobalIndexBuffer };
         m4m.calculateTrianglesAndNeighbours(in2);
         EXPECT_TRUE(m4m.verifyGlobalAdjacency(true));
         //m4m.reset(); // reset usedInMeshlet flags
@@ -743,7 +917,7 @@ TEST_F(MeshletTest, GreedyAlgorithm) {
             EXPECT_FALSE(t.usedInMeshlet); // all triangles should be unused at the start
         }
         m4m.applyMeshletAlgorithmGreedy(in2, out2, true);
-        auto totalTriInMesh = meshInfo->indices.size() / 3;
+        auto totalTriInMesh = meshInfoMeta->indices.size() / 3;
         auto totalTriInMeshlets = 0;
         float maxY = -std::numeric_limits<float>::max();
         for (auto& m : m4m.meshlets) {
@@ -753,7 +927,7 @@ TEST_F(MeshletTest, GreedyAlgorithm) {
             std::vector<uint32_t> indices;
             for (auto& v : m.vertices) {
                 Util::SimpleVertex sv;
-                sv.pos = meshInfo->vertices[v->globalIndex].pos;
+                sv.pos = meshInfoMeta->vertices[v->globalIndex].pos;
                 if (sv.pos.y > maxY) {
                     maxY = sv.pos.y; // remember maximum Y value
                 }
@@ -772,11 +946,11 @@ TEST_F(MeshletTest, GreedyAlgorithm) {
             for (auto& m : m4m.meshlets) {
                 for (auto& t : m.triangles) {
                     auto& v = m.vertices[t.indices[0]];
-                    vec3 p0 = meshInfo->vertices[v->globalIndex].pos;
+                    vec3 p0 = meshInfoMeta->vertices[v->globalIndex].pos;
                     v = m.vertices[t.indices[1]];
-                    vec3 p1 = meshInfo->vertices[v->globalIndex].pos;
+                    vec3 p1 = meshInfoMeta->vertices[v->globalIndex].pos;
                     v = m.vertices[t.indices[2]];
-                    vec3 p2 = meshInfo->vertices[v->globalIndex].pos;
+                    vec3 p2 = meshInfoMeta->vertices[v->globalIndex].pos;
                     if (p0.y == maxY || p1.y == maxY || p2.y == maxY) {
                         // log triangle with max Y value
                         float triHeight = fabs(p0.y - p1.y);
@@ -792,25 +966,6 @@ TEST_F(MeshletTest, GreedyAlgorithm) {
         EXPECT_EQ(totalTriInMesh, m4m.globalTriangles.size());
         EXPECT_EQ(totalTriInMesh, totalTriInMeshlets);
         EXPECT_TRUE(m4m.verifyMeshletAdjacency());
-    }
-}
-
-TEST_F(MeshletTest, StoreCreation) {
-    {
-        ShadedPathEngine my_engine;
-        static ShadedPathEngine* engine = &my_engine;
-        minimalEngineInitialization(engine);
-        engine->meshStore.loadMeshCylinder("TestObject", MeshFlagsCollection(MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER));
-        MeshInfo* meshInfo = engine->meshStore.getMesh("TestObject");
-        EXPECT_TRUE(meshInfo != nullptr);
-        // check that we have more triangles and vertices than fit into one single meshlet:
-        EXPECT_TRUE(meshInfo->vertices.size() > GLEXT_MESHLET_VERTEX_COUNT);
-        EXPECT_TRUE(meshInfo->indices.size() / 3 > GLEXT_MESHLET_PRIMITIVE_COUNT);
-        uint32_t meshletFlags =
-            (uint32_t)MeshletFlags::MESHLET_ALG_GREEDY_VERT
-            | (uint32_t)MeshletFlags::MESHLET_SORT;
-        engine->meshStore.calculateMeshlets("TestObject", meshletFlags, GLEXT_MESHLET_VERTEX_COUNT, GLEXT_MESHLET_PRIMITIVE_COUNT - 1);
-        EXPECT_TRUE(meshInfo->meshletsForMesh.meshlets.size() > 0);
     }
 }
 
@@ -849,14 +1004,16 @@ TEST_F(MeshletTest, MeshletStorageFile) {
         // load mesh with meshlet creation
         MeshFlagsCollection meshFlags = MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER;
         meshFlags.setFlag(MeshFlags::MESHLET_GENERATE);
-        engine->meshStore.loadMeshCylinder("TestObject", meshFlags);
-        MeshInfo* meshInfo = engine->meshStore.getMesh("TestObject");
-        EXPECT_FALSE(meshInfo->meshletStorageFileFound);
-        
-        EXPECT_TRUE(meshInfo->meshletsForMesh.meshlets.size() > 0);
+        engine->mstore.loadMeshCylinder("TestObject", meshFlags);
+        MeshFile* loaded = engine->mstore.getMeshFileByID("TestObject");
+        GPUMeshInfo* meshInfo = engine->mstore.getGPUMeshInfo(loaded->allMeshes[0].meshIndex);
+        MeshInfoMetadata* meshInfoMeta = engine->mstore.getMeshMetadata(loaded->allMeshes[0].meshIndex);
+        EXPECT_FALSE(meshInfoMeta->meshletStorageFileFound);
+
+        EXPECT_TRUE(meshInfoMeta->meshletsForMesh.meshlets.size() > 0);
 
         // call the write method:
-        EXPECT_TRUE(engine->meshStore.writeMeshletStorageFile("TestObject", "TestObject"));
+        EXPECT_TRUE(engine->mstore.writeMeshletStorageFile(loaded));
         // assert that file now exists:
         EXPECT_TRUE(std::filesystem::exists(meshlet_path));
         // assert that file has size >= 16 bytes (file type identifier)
@@ -864,122 +1021,83 @@ TEST_F(MeshletTest, MeshletStorageFile) {
         EXPECT_TRUE(fsize >= 16);
 
         // load save file again:
-        EXPECT_TRUE(engine->meshStore.loadMeshletStorageFile("TestObject", "TestObject"));
-        meshInfo = engine->meshStore.getMesh("TestObject");
+        EXPECT_TRUE(engine->mstore.loadMeshletStorageFile(loaded));
+        meshInfo = engine->mstore.getGPUMeshInfo(loaded->allMeshes[0].meshIndex);
 
         // generate 2nd mesh and compare:
-        engine->meshStore.loadMeshCylinder("TestObject2", meshFlags);
-        MeshInfo* meshInfo2 = engine->meshStore.getMesh("TestObject2");
-        EXPECT_EQ(meshInfo2->outMeshletDesc.size(), meshInfo->outMeshletDesc.size());
-        EXPECT_EQ(meshInfo2->outLocalIndexPrimitivesBuffer.size(), meshInfo->outLocalIndexPrimitivesBuffer.size());
-        EXPECT_EQ(meshInfo2->outGlobalIndexBuffer.size(), meshInfo->outGlobalIndexBuffer.size());
+        engine->mstore.loadMeshCylinder("TestObject2", meshFlags);
+        MeshFile* loaded2 = engine->mstore.getMeshFileByID("TestObject2");
+        MeshInfoMetadata* meshInfoMeta2 = engine->mstore.getMeshMetadata(loaded2->allMeshes[0].meshIndex);
+        EXPECT_EQ(meshInfoMeta2->outMeshletDesc.size(), meshInfoMeta->outMeshletDesc.size());
+        EXPECT_EQ(meshInfoMeta2->outLocalIndexPrimitivesBuffer.size(), meshInfoMeta->outLocalIndexPrimitivesBuffer.size());
+        EXPECT_EQ(meshInfoMeta2->outGlobalIndexBuffer.size(), meshInfoMeta->outGlobalIndexBuffer.size());
     }
 }
 
-TEST(MeshStoreTest, MeshCollectionStore) {
-    MeshCollectionStore meshCollectionStore;
-    EXPECT_EQ(0, meshCollectionStore.size());
-    EXPECT_TRUE(meshCollectionStore.getMeshCollectionByIndex(0) == nullptr);
-    auto mc1 = meshCollectionStore.addMeshCollection();
-    EXPECT_TRUE(mc1 != nullptr);
-    EXPECT_EQ(1, meshCollectionStore.size());
-    auto mc2 = meshCollectionStore.addMeshCollection();
-    EXPECT_EQ(2, meshCollectionStore.size());
-    // validate index:
-    for (size_t i = 0; i < meshCollectionStore.size(); ++i) {
-        auto mc = meshCollectionStore.getMeshCollectionByIndex(i);
-        EXPECT_EQ(i, mc->index);
-    }
-    //EXPECT_NE(m1[0].x, 1.0f);
-    //EXPECT_EQ(m2[0].x, 1.0f);
-    //EXPECT_TRUE(true);
-}
-
-TEST(MeshStoreTest, InitMultipleCollections) {
+// test for new mstore
+TEST_F(MeshletTest, MeshletStorageFile2) {
     {
-        MeshStore store;
-
-        // pointer use - dangerous because pointers may leak
-        MeshCollection* a = store.initMeshCollection("collA", MeshFlagsCollection());
-        MeshCollection* b = store.initMeshCollection("collB", MeshFlagsCollection());
-
-        ASSERT_NE(a, nullptr);
-        ASSERT_NE(b, nullptr);
-        EXPECT_NE(a, b);
-
-        MeshCollection* foundA = store.getMeshCollection("collA");
-        MeshCollection* foundB = store.getMeshCollection("collB");
-        //EXPECT_EQ(foundA, a); may actually be different because of renewed array
-        //EXPECT_EQ(foundB, b);
-
-        EXPECT_EQ(foundA->meshCount(), 0u);
-        EXPECT_EQ(foundB->meshCount(), 0u);
-    }
-    {
-        MeshStore store;
-        // much better: index use, will always be valid
-        size_t indexA = store.initMeshCollection("collA", MeshFlagsCollection())->index;
-        size_t indexB = store.initMeshCollection("collB", MeshFlagsCollection())->index;
-
-        // check indices:
-        EXPECT_EQ(indexA, 0);
-        EXPECT_EQ(indexB, 1);
-        MeshCollection* foundA = store.getMeshCollection("collA");
-        MeshCollection* foundB = store.getMeshCollection("collB");
-        EXPECT_EQ(foundA->index, indexA);
-        EXPECT_EQ(foundB->index, indexB);
-    }
-}
-
-TEST_F(MeshStoreTestDynamic, LoadMultiPrimitiveMesh) {
-    {
-        // test LodPrimitiveMap
-        LodPrimitiveMap lodMap;
-        EXPECT_EQ(-1, lodMap.get(0, 0));
-        EXPECT_ANY_THROW(lodMap.get(-1, 0));
-        EXPECT_ANY_THROW(lodMap.get(10, 0));
-        EXPECT_ANY_THROW(lodMap.get(0, 100));
-        lodMap.set(0, 0, 5);
-        EXPECT_EQ(5, lodMap.get(0, 0));
         // init engine and mesh
         ShadedPathEngine my_engine;
         static ShadedPathEngine* engine = &my_engine;
-        minimalEngineInitialization(engine, 50);
+        minimalEngineInitialization(engine);
 
-        engine->files.findAssetFolder("test_samples");
-        string glbFile = engine->files.findFile("test_multi_prim_lod_cmp.glb", FileCategory::MESH, false);
-        EXPECT_NE(0, glbFile.size()); // check that we found file
-        string meshletFile = engine->files.findFile("test_multi_prim_lod_cmp.glb.meshlet", FileCategory::MESH, false);
-        EXPECT_NE(0, meshletFile.size()); // check that we found file
+        // look for meshlet file and delete if found:
+        // we should be in test name subfolder: MeshletStorageFile
+        auto cur_path = std::filesystem::current_path();
+        // test if cur_path ends with folder name 'MeshletStorageFile'
+        EXPECT_TRUE(cur_path.filename() == "MeshletStorageFile2");
+        // if there is no data_test folder below "MeshletStorageFile", we need to create it:
+        auto data_test_path = cur_path / "data_test";
+        if (!std::filesystem::exists(data_test_path)) {
+            std::filesystem::create_directory(data_test_path);
+        }
+        // if there is no "mesh" folder below data_test_path, we need to create it:
+        auto mesh_path = data_test_path / "mesh";
+        if (!std::filesystem::exists(mesh_path)) {
+            std::filesystem::create_directory(mesh_path);
+        }
+        // if there is "TestFile.meshlet" file in mesh folder, we need to delete it:
+        auto meshlet_path = mesh_path / "TestFile.meshlet";
+        if (std::filesystem::exists(meshlet_path)) {
+            std::filesystem::remove(meshlet_path);
+        }
 
-        // LOD meshes MUST have the MESH_TYPE_LOD flag set, either through manual flags, or by using loadMeshLod
-        engine->meshStore.loadMeshLod("test_multi_prim_lod_cmp.glb", "Sample");
-        engine->objectStore.createGroup("group");
-        auto mc = engine->meshStore.getMeshCollection("Sample");
-        ASSERT_TRUE(mc->flags.hasFlag(MeshFlags::MESH_TYPE_LOD));
+        engine->files.findAssetFolder("data_test");
+        string meshletFile = engine->files.findFile("TestFile.meshlet", FileCategory::MESH, false);
+        EXPECT_EQ(0, meshletFile.size());
 
-        //mc->primMap.logContents();
+        // load mesh with meshlet creation
+        MeshFlagsCollection meshFlags = MeshFlags::MESH_TYPE_FLIP_WINDING_ORDER;
+        meshFlags.setFlag(MeshFlags::MESHLET_GENERATE);
+        engine->mstore.loadMeshCylinder("TestFile", meshFlags);
+        MeshFile* loaded = engine->mstore.getMeshFileByID("TestFile");
+        GPUMeshInfo* meshInfo = engine->mstore.getGPUMeshInfo(loaded->allMeshes[0].meshIndex);
+        MeshInfoMetadata* meshInfoMeta = engine->mstore.getMeshMetadata(loaded->allMeshes[0].meshIndex);
+        EXPECT_FALSE(meshInfoMeta->meshletStorageFileFound);
+        EXPECT_TRUE(meshInfoMeta->hasMeshlets());
+        EXPECT_EQ(meshInfoMeta->name, "TestFile_mesh");
 
-        WorldObject* object = engine->objectStore.addObject("group", "Sample", vec3(-0.2f, 0.2f, 0.2f));
-        EXPECT_TRUE(object != nullptr);
-        MeshCollection* coll = engine->meshStore.getMeshCollection(object->mesh);
-        coll->logLodMeshes();
-        bool lodCompatible = engine->meshStore.isGPULodCompatible(object);
-        EXPECT_TRUE(lodCompatible);
-        // test that we have 10 consecutive mesh numbers for each primitive: (task shader relies on this)
-        //for (int prim = 0; prim < coll->primMap.getMaxPrimCount(); ++prim) {
-        //    auto globalBaseMeshNum = coll->getMeshInfo(0, prim)->meshNum;
-        //    for (int lod = 1; lod < 10; ++lod) {
-        //        auto lodMeshPtr = coll->getMeshInfo(lod, prim);
-        //        if (lodMeshPtr != nullptr) {
-        //            auto lodMeshNum = lodMeshPtr->meshNum;
-        //            ASSERT_EQ(globalBaseMeshNum + lod, lodMeshNum);
-        //        }
-        //    }
-        //}
-        engine->shaders.pbrShader.initialUpload(true);
+        // call the write method:
+        EXPECT_TRUE(engine->mstore.writeMeshletStorageFile(loaded));
+        // assert that file now exists:
+        EXPECT_TRUE(std::filesystem::exists(meshlet_path));
+        // assert that file has size >= 16 bytes (file type identifier)
+        auto fsize = std::filesystem::file_size(meshlet_path);
+        EXPECT_TRUE(fsize >= 16);
 
-        engine->util.logGPUStructuresMarkdown("gpu_structures_report.md");
+        // load save file again:
+        ASSERT_TRUE(engine->mstore.loadMeshletStorageFile(loaded));
+
+        // generate 2nd mesh and compare:
+        engine->mstore.loadMeshCylinder("TestFile2", meshFlags);
+        MeshFile* loaded2 = engine->mstore.getMeshFileByID("TestFile2");
+        GPUMeshInfo* meshInfo2 = engine->mstore.getGPUMeshInfo(loaded2->allMeshes[0].meshIndex);
+        MeshInfoMetadata* meshInfoMeta2 = engine->mstore.getMeshMetadata(loaded2->allMeshes[0].meshIndex);
+
+        EXPECT_EQ(meshInfoMeta2->outMeshletDesc.size(), meshInfoMeta->outMeshletDesc.size());
+        EXPECT_EQ(meshInfoMeta2->outLocalIndexPrimitivesBuffer.size(), meshInfoMeta->outLocalIndexPrimitivesBuffer.size());
+        EXPECT_EQ(meshInfoMeta2->outGlobalIndexBuffer.size(), meshInfoMeta->outGlobalIndexBuffer.size());
     }
 }
 

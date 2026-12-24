@@ -5,10 +5,9 @@ using namespace std;
 
 // Path
 
-void Path::init(World* world, WorldObject* terrain, UltimateHeightmapInfo* hinfo)
+void Path::init(World* world, UltimateHeightmapInfo* hinfo)
 {
 	this->world = world;
-	this->terrain = terrain;
 	this->hinfo = hinfo;
 }
 

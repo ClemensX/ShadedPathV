@@ -71,15 +71,15 @@ Sound::~Sound(void)
 	ma_engine_uninit(&sound_engine);
 }
 
-void Sound::changeSound(WorldObject* wo, std::string soundId)
+void Sound::changeSound(SceneObject* so, std::string soundId)
 {
 	if (!enabled) return;
 	assert(sounds.count(soundId) > 0);
 	SoundDef* sound = &sounds[soundId];
-	if (wo->playing) {
+	if (so->playing) {
 		// TODO stop sound
 	}
-	wo->soundDef = sound;
+	so->soundDef = sound;
 	playSound(soundId, SoundCategory::EFFECT);
 }
 
@@ -92,13 +92,14 @@ void Sound::Update(Camera* camera) {
 	ma_engine_listener_set_position(&sound_engine, 0, pos.x, pos.y, pos.z);
 	ma_engine_listener_set_direction(&sound_engine, 0, lookAt.x, lookAt.y, lookAt.z);
 	// adjust sound positions
-	for (int i = 0; i < audibleWorldObjects.size(); i++) {
-		WorldObject* wo = audibleWorldObjects[i];
-		if (wo->soundDef == nullptr) {
+	for (int i = 0; i < audibleSceneObjects.size(); i++) {
+		SceneObject* so = audibleSceneObjects[i];
+		if (so->soundDef == nullptr) {
 			continue;  // nothing to play right now
 		} else {
 			// adjust positioning
-			ma_sound_set_position(wo->soundDef->masound, wo->pos().x, wo->pos().y, wo->pos().z);
+			ma_sound_set_position(so->soundDef->masound, so->pos.x, so->pos.y, so->pos.z);
+            //Log("Sound::Update: SceneObject " << i << " pos(" << so->pos.x << ", " << so->pos.y << ", " << so->pos.z << ")" << std::endl);
 		}
 	}
 	//Camera* cam = &xapp().camera;;
@@ -197,7 +198,7 @@ void Sound::openSoundFile(std::string fileName, std::string id, bool loop)
 	return;
 }
 
-void Sound::playSound(std::string id, SoundCategory category, float volume, uint32_t delayMS) {
+void Sound::playSound(std::string id, SoundCategory category, float volume, uint32_t delayMS, SoundSpatialization spatialization) {
 	if (!enabled) return;
 	//result = ma_engine_play_sound(&sound_engine, "C:\\\\dev\\vulkan\\data\\sound\\Free_Test_Data_100KB_OGG.ogg", NULL);
 	//if (result != MA_SUCCESS) {
@@ -206,6 +207,7 @@ void Sound::playSound(std::string id, SoundCategory category, float volume, uint
 	assert(sounds.count(id) > 0);
 	SoundDef *sound = &sounds[id];
 	sound->category = category;
+	ma_sound_set_spatialization_enabled(sound->masound, category != MUSIC && spatialization != SoundSpatialization::NonSpatial);
 	// Check if the sound is already playing
 	if (ma_sound_is_playing(sound->masound)) {
 		// Seek to the beginning of the sound
@@ -227,10 +229,7 @@ void Sound::playSound(std::string id, SoundCategory category, float volume, uint
 		uint32_t delaySamples = ma_engine_get_sample_rate(&sound_engine) * delayMS / 1000;
 		ma_sound_set_start_time_in_pcm_frames(sound->masound, ma_engine_get_time(&sound_engine) + delaySamples);
 	}
-	if (category == MUSIC) {
-		ma_sound_set_spatialization_enabled(sound->masound, false);
-	}
-    ma_sound_set_volume(sound->masound, volume);
+	ma_sound_set_volume(sound->masound, volume);
 	ma_result result = ma_sound_start(sound->masound);
 	if (result != MA_SUCCESS) {
 		Log("Cannot play sound, error code: " << result << std::endl);
@@ -272,9 +271,9 @@ void Sound::lowBackgroundMusicVolume(bool volumeDown) {
 	}
 }
 
-void Sound::addWorldObject(WorldObject* wo) {
+void Sound::addSceneObject(SceneObject* so) {
 	if (!enabled) return;
-	audibleWorldObjects.push_back(wo);
+	audibleSceneObjects.push_back(so);
 }
 
 #define DO_NOTHING_FRAME_COUNT 5

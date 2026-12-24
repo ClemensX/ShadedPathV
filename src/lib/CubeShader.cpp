@@ -139,7 +139,11 @@ void CubeSubShader::createGlobalCommandBufferAndRenderPass(FrameResources& tr)
 	handover.mvpBuffer = uniformBuffer;
 	handover.mvpBuffer2 = uniformBuffer2;
 	handover.mvpSize = sizeof(CubeShader::UniformBufferObject);
-	handover.imageView = cubeShader->skybox->imageView;
+    if (cubeShader->skybox == nullptr) {
+        Log("WARNING: CubeShader: No skybox texture set. Please call CubeShader::setSkybox() before creating command buffers.");
+    } else {
+        handover.imageView = cubeShader->skybox->imageView;
+    }
 	handover.descriptorSet = &descriptorSet;
 	handover.descriptorSet2 = &descriptorSet2;
 	handover.shader = cubeShader;
@@ -197,6 +201,16 @@ void CubeShader::addCommandBuffers(FrameResources* fr, DrawResult* drawResult) {
 
 void CubeShader::uploadToGPU(FrameResources& fr, UniformBufferObject& ubo, UniformBufferObject& ubo2, bool outsideMode) {
 	if (!enabled) return;
+    if (skyboxTextureName.empty()) {
+		ubo.texIndex = -1;
+	} else {
+		skybox = engine->textureStore.getTexture(skyboxTextureName);
+		if (skybox->vulkanTexture.viewType != VK_IMAGE_VIEW_TYPE_CUBE) {
+			Error("Can only use textures with VK_IMAGE_VIEW_TYPE_CUBE for skybox / cube map");
+		}
+		ubo.texIndex = skybox->index;
+	}
+	ubo2.texIndex = ubo.texIndex;
 	auto& sub = globalSubShaders[fr.frameIndex];
 	sub.uploadToGPU(fr, ubo, ubo2, outsideMode);
 }
@@ -207,6 +221,9 @@ void CubeSubShader::recordDrawCommand(VkCommandBuffer& commandBuffer, FrameResou
 	VkBuffer vertexBuffers[] = { cubeShader->vertexBuffer };
 	VkDeviceSize offsets[] = { 0 };
 	vkCmdBindVertexBuffers(commandBuffer, 0, 1, vertexBuffers, offsets);
+
+	// bind global texture array:
+	vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 1, 1, &engine->textureStore.descriptorSet, 0, nullptr);
 
 	// bind descriptor set
 	if (!isRightEye) {
@@ -236,10 +253,7 @@ void CubeSubShader::uploadToGPU(FrameResources& tr, CubeShader::UniformBufferObj
 void CubeShader::setSkybox(string texID)
 {
 	if (!enabled) return;
-	skybox = engine->textureStore.getTexture(texID);
-	if (skybox->vulkanTexture.viewType != VK_IMAGE_VIEW_TYPE_CUBE) {
-		Error("Can only use textures with VK_IMAGE_VIEW_TYPE_CUBE for skybox / cube map");
-	}
+    skyboxTextureName = texID;
 }
 
 CubeShader::~CubeShader()

@@ -9,14 +9,21 @@ file(GLOB VULKAN_SHADERS
   ${ShaderFolder}/genbrdflut.frag
   ${ShaderFolder}/line.vert
   ${ShaderFolder}/line.frag
-  ${ShaderFolder}/pbr.vert
   ${ShaderFolder}/pbr.frag
+  ${ShaderFolder}/pbr.task
+  ${ShaderFolder}/pbr.mesh
   ${ShaderFolder}/triangle.vert
   ${ShaderFolder}/triangle.frag
 )
 
 add_executable(my_test
   test.cpp
+  testgltf.cpp
+  testSceneEditorLodDefinitions.cpp
+  testSceneEditorMeshSelection.cpp
+  testLODEditorLodDefinitions.cpp
+  ../app/SceneEditorLodDefinitions.cpp
+  ../app/LODEditorLodDefinitions.cpp
   ${VULKAN_SHADERS}
 )
 include_directories("${PROJECT_SOURCE_DIR}/src/lib")

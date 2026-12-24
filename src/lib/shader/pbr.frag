@@ -1,5 +1,6 @@
 #version 450
-#extension GL_EXT_debug_printf : enable
+#extension GL_EXT_debug_printf : disable
+//#define DEBUG_PRINTF
 #extension GL_EXT_mesh_shader : enable
 #extension GL_ARB_gpu_shader_int64 : require
 #extension GL_EXT_buffer_reference : require
@@ -9,11 +10,20 @@
 
 
 #include "common_cpp_shader.h"
-#include "shadermaterial.glsl"
+//#include "shadermaterial.glsl"
 #include "pbr_mesh_common.glsl"
 
 layout(location = 0) flat in PBRVertexOutFlat inVertFlat;
 layout(location = 1) in PBRVertexOut inVert; // flat removed
+//layout(location = 9) flat in TaskPayload payload;
+
+//GPUModel model = gpuModels.model[pushConstants.objectNum];
+//uint meshNumber = payload.realMeshIndex;
+//uint modelflags = payload.modelflags;
+uint meshNumber;
+uint modelflags;
+
+
 // mode 0: pbr metallic roughness
 // mode 1: only use vertex color
 
@@ -45,8 +55,6 @@ vec4 textureBindless2D(uint textureid, vec2 uv) {
 	return texture(global_textures2d[nonuniformEXT(textureid)], wrappedUV);
 }
 
-UBOParams uboParams = model_ubo.params[0];
-
 // Encapsulate the various inputs used by the various functions in the shading equation
 // We store values in this struct to simplify the integration of alternative implementations
 // of the shading terms, outlined in the Readme.MD Appendix.
@@ -72,15 +80,17 @@ const float c_MinRoughness = 0.04;
 const float PBR_WORKFLOW_METALLIC_ROUGHNESS = 0.0;
 const float PBR_WORKFLOW_SPECULAR_GLOSSINESS = 1.0;
 
+GPUFrameParam uboParams = gpuFrameParams.frameParam[0];
+
 #include "tonemapping.glsl"
 #include "srgbtolinear.glsl"
 
 // Find the normal for this fragment, pulling either from a predefined normal map
 // or from the interpolated mesh normal and tangent attributes.
-vec3 getNormal(ShaderMaterial material)
+vec3 getNormalNaN(GPUMaterial material)
 {
 	// Perturb normal, see http://www.thetenthplanet.de/archives/1180
-	vec3 tangentNormal = textureBindless2D(material.normalTextureSet, material.texCoordSets.normal == 0 ? inUV0 : inUV1).xyz * 2.0 - 1.0;
+	vec3 tangentNormal = textureBindless2D(material.normalTextureSet, material.coord_set_normal == 0 ? inUV0 : inUV1).xyz * 2.0 - 1.0;
 
 	vec3 q1 = dFdx(inWorldPos);
 	vec3 q2 = dFdy(inWorldPos);
@@ -93,30 +103,116 @@ vec3 getNormal(ShaderMaterial material)
 	mat3 TBN = mat3(T, B, N);
 
 	return normalize(TBN * tangentNormal);
+	//return normalize(N);
+}
+
+// fixed getNormal():
+vec3 safeNormalize(vec3 v, vec3 fallback)
+{
+	float len2 = dot(v, v);
+	return (len2 > 1e-30) ? v * inversesqrt(len2) : fallback;
+}
+
+vec3 getNormal(GPUMaterial material)
+{
+	vec3 N = safeNormalize(inNormal, vec3(0.0, 0.0, 1.0));
+
+	if (material.normalTextureSet < 0) {
+		return N;
+	}
+
+	vec2 uv = (material.coord_set_normal == 0u) ? inUV0 : inUV1;
+
+	vec3 tangentNormal = textureBindless2D(material.normalTextureSet, uv).xyz * 2.0 - 1.0;
+	tangentNormal = safeNormalize(tangentNormal, vec3(0.0, 0.0, 1.0));
+
+	// If the normal map looks vertically inverted, enable this:
+	//tangentNormal.y = -tangentNormal.y;
+
+	vec3 q1 = dFdx(inWorldPos);
+	vec3 q2 = dFdy(inWorldPos);
+	vec2 st1 = dFdx(uv);
+	vec2 st2 = dFdy(uv);
+
+	vec3 Traw = q1 * st2.y - q2 * st1.y;
+	vec3 Braw = -q1 * st2.x + q2 * st1.x;
+
+	float tLen2 = dot(Traw, Traw);
+	float bLen2 = dot(Braw, Braw);
+
+	if (tLen2 <= 1e-30 || bLen2 <= 1e-30) {
+		return N;
+	}
+
+	vec3 T = normalize(Traw - N * dot(N, Traw));
+	vec3 B = normalize(Braw - N * dot(N, Braw));
+
+	// Keep a consistent handedness
+	if (dot(cross(N, T), B) < 0.0) {
+		B = -B;
+	}
+
+	mat3 TBN = mat3(T, B, N);
+	return safeNormalize(TBN * tangentNormal, N);
+}
+
+// Add near other constants  1: f ok ori wrong
+//                           3: ok (for zero cam)
+const int IBL_DEBUG_DIR_MODE = 0;
+// 0 = reflect(-v,n)    (expected physical)
+// 1 = -reflect(-v,n)
+// 2 = v
+// 3 = -v
+// 4 = n
+
+const vec3 IBL_CUBE_DIR_SIGN = vec3(1.0, 1.0, 1.0); // test axis flips here
+
+vec3 fixIblCubeDir(vec3 d)
+{
+	return normalize(d * IBL_CUBE_DIR_SIGN);
+}
+
+vec3 pickIblDir(vec3 n, vec3 v)
+{
+	vec3 r = normalize(reflect(-v, n));
+	if (IBL_DEBUG_DIR_MODE == 1) r = -r;
+	else if (IBL_DEBUG_DIR_MODE == 2) r = normalize(v);
+	else if (IBL_DEBUG_DIR_MODE == 3) r = normalize(-v);
+	else if (IBL_DEBUG_DIR_MODE == 4) r = normalize(n);
+	return normalize(r * IBL_CUBE_DIR_SIGN);
 }
 
 // Calculation of the lighting contribution from an optional Image Based Light source.
 // Precomputed Environment Maps are required uniform inputs and are computed as outlined in [1].
 // See our README.md on Environment Maps [3] for additional discussion.
-vec3 getIBLContribution(PBRInfo pbrInputs, vec3 n, vec3 reflection)
+vec3 getIBLContribution(PBRInfo pbrInputs, vec3 n, vec3 reflection, GPUMaterial material)
 {
-	ShaderMaterial material = model_ubo.material;
+	vec3 nIbl = fixIblCubeDir(n);
+	vec3 rIbl = fixIblCubeDir(reflection);
+//	vec3 nIbl = n;
+//	vec3 rIbl = reflection;
+
 	float lod = (pbrInputs.perceptualRoughness * uboParams.prefilteredCubeMipLevels);
+	//debugPrintfEXT("perc rough %f mips %f lod: %f scale IBL %f\n", pbrInputs.perceptualRoughness, uboParams.prefilteredCubeMipLevels, lod, uboParams.scaleIBLAmbient);
 	// retrieve a scale and bias to F0. See [1], Figure 3
 	//textureBindless2D(material.baseColorTextureSet
 	//n.y -= n.y;
-	vec3 brdf = (textureBindless2D(material.brdflut, vec2(pbrInputs.NdotV, 1.0 - pbrInputs.perceptualRoughness))).rgb;
-	vec3 diffuseLight = SRGBtoLINEAR(tonemap(textureBindless3D(material.irradiance, n))).rgb;
+	vec3 brdf = (textureBindless2D(uboParams.brdflut, vec2(pbrInputs.NdotV, 1.0 - pbrInputs.perceptualRoughness))).rgb;
+	vec3 diffuseLight = SRGBtoLINEAR(tonemap(textureBindless3D(uboParams.irradiance, nIbl))).rgb;
 
 	vec3 myref = reflection;
 	//myref.y = -myref.y;
-	vec3 specularLight = SRGBtoLINEAR(tonemap(textureBindless3DLod(material.envcube, myref, lod))).rgb;
+//	vec4 ibl8 = textureBindless3DLod(uboParams.envcube, rIbl, 8.0);
+//	vec4 ibl4 = textureBindless3DLod(uboParams.envcube, rIbl, 4.0);
+//	vec4 ibl2 = textureBindless3DLod(uboParams.envcube, rIbl, 2.0);
+//	debugPrintfEXT(" sampled %f %f %f \n", ibl8.r, ibl4.r, ibl2.r);
+//	return ibl8.rgb;
+	vec3 specularLight = SRGBtoLINEAR(tonemap(textureBindless3DLod(uboParams.envcube, rIbl, lod))).rgb;
 	//specularLight = vec3(0.0); // disable IBL for now
 
 	vec3 diffuse = diffuseLight * pbrInputs.diffuseColor;
 	vec3 specular = specularLight * (pbrInputs.specularColor * brdf.x + brdf.y);
 
-	// For presentation, this allows us to disable IBL terms
 	// For presentation, this allows us to disable IBL terms
 	diffuse *= uboParams.scaleIBLAmbient;
 	specular *= uboParams.scaleIBLAmbient;
@@ -164,66 +260,94 @@ float microfacetDistribution(PBRInfo pbrInputs)
 	return roughnessSq / (M_PI * f * f);
 }
 
-void main() {
-	//debugPrintfEXT("pbr.frag main\n");
+void test() {
+	//verifyTextures(material);
+    //verifyMaterial(0);
+//	if (material.baseColorTextureSet > 0) {
+//		outColor = vec4(0.1, 1, 0.1, 0.6);
+//	} else if (material.lod_category == 42) {
+//		outColor = vec4(0.1, 0.1, 1, 0.6);
+//	} else {
+//		outColor = vec4(1, 0.1, 0.1, 0.6);
+//	}
+    //debugPrintfEXT("pbr frag brdflut %d , env %d (levels %f), irr %d, ibl ambient %f\n", uboParams.brdflut, uboParams.envcube, uboParams.prefilteredCubeMipLevels, uboParams.irradiance, uboParams.scaleIBLAmbient);
+	//debugPrintfEXT("frag camPos: %f %f %f\n", camPos.x, camPos.y, camPos.z);
+	//debugPrintfEXT("frag inWorldPos: %f %f %f\n", inWorldPos.x, inWorldPos.y, inWorldPos.z);
+	//debugPrintfEXT("frag ubo.camPos: ");
+	vec3 v = ubo.camPos;
+	//debugPrintfEXT("frag ubo.camPos: %f %f %f\n", v.x, v.y, v.z);
+	v = ubo.model[3].xyz;
+	//debugPrintfEXT("frag ubo.model4: %f %f %f\n", v.x, v.y, v.z);
+	v = ubo.view[2].xyz;
+	//debugPrintfEXT("frag ubo.view0: %f %f %f\n", v.x, v.y, v.z);
+	v = ubo.baseColor.xyz;
+	//debugPrintfEXT("frag ubo.baseColor: %f %f %f\n", v.x, v.y, v.z);
+	uint i = ubo.frameNum;
+	//debugPrintfEXT("frag ubo.frameNum: %d\n", i);
+	//debugPrintfEXT("frag ubo: pad0: %d pad1: %d pad2: %d pad3: %d pad4: %d\n", ubo.pad0, ubo.pad1, ubo.pad2, ubo.pad3, ubo.pad4);
+	//debugPrintfEXT("frag ubo: padp0: %f padp1: %f padp2: %f padp3: %f padp4: %d padp5: %d padp6: %d padp7: %d\n", ubo.padp0, ubo.padp1, ubo.padp2, ubo.padp3, ubo.padp4, ubo.padp5, ubo.padp6, ubo.padp7);
+}
 
-//	inUV0.x = 0.404832;
-//	inUV0.y = 0.386192;
-	ShaderMaterial material = model_ubo.material;
-    //debugPrintfEXT("frag shader material workflow %f base set %d\n", material.workflow, material.baseColorTextureSet);
-    //debugPrintfEXT("frag shader material workflow %f normal set %d\n", material.workflow, material.normalTextureSet);
-    float f = uboParams.gamma;
-    //debugPrintfEXT("uboParams.gamma %f\n", f);
-    f = material.roughnessFactor;
-    //debugPrintfEXT("frag material.roughnessFactor %f\n", f);
-    //debugPrintfEXT("frag base set indexes direct / ubo:  %d / %d\n", baseColorIndex, material.baseColorTextureSet);
-	f = material.alphaMask;
-	//debugPrintfEXT("alphaMask %f\n", f);
-	f = material.workflow;
-	//debugPrintfEXT("workflow %f\n", f);
-	uint u0 = material.texCoordSets.baseColor;
-	uint u1 = material.texCoordSets.metallicRoughness;
-	uint u2 = material.texCoordSets.specularGlossiness;
-	//debugPrintfEXT("coord sets %d %d %d\n", u0, u1, u2);
-	uint t0 = material.brdflut;
-	uint t1 = material.irradiance;
-	uint t2 = material.envcube;
-	//debugPrintfEXT("tex index brdflut irr env %d %d %d\n", t0, t1, t2);
-	vec3 w = inWorldPos;
-	w = camPos;
-	//debugPrintfEXT("cam pos %f %f %f\n", w.x, w.y, w.z);
-    f = uboParams.debugViewEquation;
-    //debugPrintfEXT("frag uboParams.debugvieweq %f\n", f);
-    f = uboParams.gamma;
-    //debugPrintfEXT("frag uboParams.gamma %f\n", f);
-    //debugPrintfEXT("pbr frag render mode: %d\n", mode);
-    uint baseIndex = material.baseColorTextureSet;//emissiveIndex;//baseColorIndex; // test indexes
-	//debugPrintfEXT("pbr frag base color index: %d\n", baseIndex);
-    //uint baseIndex = baseColorIndex;
-    //if (occlusionIndex == -1) { // just a test :-)
-    //    baseIndex = 0;
-    //}
-	if ((model_ubo.flags & MODEL_RENDER_FLAG_USE_VERTEX_COLORS) != 0) {
+void main() {
+	//test();
+
+    if (pushConstants.isMovingObject != 0) {
+        GPUModel model = gpuModelsMoving.model[pushConstants.objectNum];
+        meshNumber = model.meshNumber;
+		modelflags = model.flags;
+        //debugPrintfEXT("pbr.task: moving model mesh %u pos.x %f rot.y %f scale.z %f\n", model.meshNumber, param.pos.x, param.rot.y, param.scale.z);
+        //modelmat = 1.0;
+    } else {
+        GPUModel model = gpuModels.model[pushConstants.objectNum];
+        meshNumber = model.meshNumber;
+		modelflags = model.flags;
+    }
+
+GPUMeshInfo mesh = gpuInfos.info[meshNumber];
+GPUMaterial material = gpuMaterials.material[mesh.material];
+
+	if ((modelflags & MODEL_RENDER_FLAG_USE_VERTEX_COLORS) != 0) {
+		outColor = vec4(1, 1, 1, 1);
 		outColor = inColor0;
 		//debugPrintfEXT("pbr frag MODEL_RENDER_FLAG_USE_VERTEX_COLORS\n");
         return;
 	} 
-
-//    outColor = textureBindless2D(baseIndex, inUV0) * inColor0;
-//    // discard transparent pixels (== do not write z-buffer)
-//    if (outColor.w < 0.8) {
-//        discard;
-//    }
-//	return;
-
-
     // from https://github.com/SaschaWillems/Vulkan-glTF-PBR/blob/master/data/shaders/material_pbr.frag
 	float perceptualRoughness;
 	float metallic;
 	vec3 diffuseColor;
-	vec4 baseColor;
+	vec4 baseColor = vec4(1.0);
 
 	vec3 f0 = vec3(0.04);
+
+	if (false) {
+		// for debugging: return full texture
+		if (material.baseColorTextureSet > -1 && false) {
+			baseColor = textureBindless2D(material.baseColorTextureSet, material.coord_set_baseColor == 0 ? inUV0 : inUV1);
+		}
+		if (material.emissiveTextureSet > -1 && false) {
+			baseColor = textureBindless2D(material.emissiveTextureSet, material.coord_set_emissive == 0 ? inUV0 : inUV1);
+		}
+		if (material.normalTextureSet > -1 && false) {
+			baseColor = textureBindless2D(material.normalTextureSet, material.coord_set_normal == 0 ? inUV0 : inUV1);
+		}
+		if (material.occlusionTextureSet > -1 && false) {
+			baseColor = textureBindless2D(material.occlusionTextureSet, material.coord_set_occlusion == 0 ? inUV0 : inUV1);
+			baseColor.g = baseColor.b = 0.0;
+		}
+		if (material.physicalDescriptorTextureSet > -1 && true) {
+			baseColor = textureBindless2D(material.physicalDescriptorTextureSet, material.coord_set_metallicRoughness == 0 ? inUV0 : inUV1);
+			baseColor.r = 0.0;
+		}
+		if (material.physicalDescriptorTextureSet > -1 && false) {
+			// merged occ/metal/rough:
+			baseColor = textureBindless2D(material.physicalDescriptorTextureSet, material.coord_set_metallicRoughness == 0 ? inUV0 : inUV1);
+			vec4 occ = textureBindless2D(material.occlusionTextureSet, material.coord_set_occlusion == 0 ? inUV0 : inUV1);
+			baseColor.r = occ.r;
+		}
+		outColor = baseColor;
+		return;
+	}
 
 	if (material.alphaMask == 1.0f) {
 		if (material.baseColorTextureSet > -1) {
@@ -231,7 +355,7 @@ void main() {
 			// baseColor = SRGBtoLINEAR(texture(colorMap, material.baseColorTextureSet == 0 ? inUV0 : inUV1)) * material.baseColorFactor;
 			// linearization is done automatically for sRGB formats
 			//baseColor = SRGBtoLINEAR(textureBindless2D(material.baseColorTextureSet, material.texCoordSets.baseColor == 0 ? inUV0 : inUV1)) * material.baseColorFactor;
-			baseColor = textureBindless2D(material.baseColorTextureSet, material.texCoordSets.baseColor == 0 ? inUV0 : inUV1) * material.baseColorFactor;
+			baseColor = textureBindless2D(material.baseColorTextureSet, material.coord_set_baseColor == 0 ? inUV0 : inUV1) * material.baseColorFactor;
 		} else {
 			baseColor = material.baseColorFactor;
 		}
@@ -249,21 +373,24 @@ void main() {
 		if (material.physicalDescriptorTextureSet > -1) {
 			// Roughness is stored in the 'g' channel, metallic is stored in the 'b' channel.
 			// This layout intentionally reserves the 'r' channel for (optional) occlusion map data
-			vec4 mrSample = textureBindless2D(material.physicalDescriptorTextureSet, material.texCoordSets.metallicRoughness == 0 ? inUV0 : inUV1);
+			vec4 mrSample = textureBindless2D(material.physicalDescriptorTextureSet, material.coord_set_metallicRoughness == 0 ? inUV0 : inUV1);
 			perceptualRoughness = mrSample.g * perceptualRoughness;
 			metallic = mrSample.b * metallic;
-			//debugPrintfEXT("metallic %f\n", metallic);
-			//debugPrintfEXT("metallic %f sample %f rough %f\n", metallic, mrSample.b, perceptualRoughness);
+			//if (metallic < 0.7) debugPrintfEXT("metallic %f\n", metallic);
+			//if (mrSample.b < 0.7) debugPrintfEXT("metallic %f sample %f rough %f\n", metallic, mrSample.b, perceptualRoughness);
+//			outColor = vec4(mrSample.b, 0, 0, 1);
+//			return;
 		} else {
 			perceptualRoughness = clamp(perceptualRoughness, c_MinRoughness, 1.0);
 			metallic = clamp(metallic, 0.0, 1.0);
 		}
+
 		// Roughness is authored as perceptual roughness; as is convention,
 		// convert to material roughness by squaring the perceptual roughness [2].
 
 		// The albedo may be defined from a base texture or a flat color
 		if (material.baseColorTextureSet > -1) {
-			vec4 baseColorIn = textureBindless2D(material.baseColorTextureSet, material.texCoordSets.baseColor == 0 ? inUV0 : inUV1);
+			vec4 baseColorIn = textureBindless2D(material.baseColorTextureSet, material.coord_set_baseColor == 0 ? inUV0 : inUV1);
 			// linearization is done automatically for sRGB formats
 			//baseColor = SRGBtoLINEAR(baseColorIn) * material.baseColorFactor;
 			baseColor = baseColorIn * material.baseColorFactor;
@@ -276,12 +403,10 @@ void main() {
 			baseColor = material.baseColorFactor;
 		}
 	}
-	if (false || (model_ubo.flags & MODEL_RENDER_FLAG_USE_VERTEX_COLORS) != 0) {
-		outColor = baseColor;
-		return;
-	}
 
 	baseColor *= inColor0;
+//	outColor = baseColor;
+//	return;
 
 	diffuseColor = baseColor.rgb * (vec3(1.0) - f0);
 	diffuseColor *= 1.0 - metallic;
@@ -300,12 +425,17 @@ void main() {
 	vec3 specularEnvironmentR0 = specularColor.rgb;
 	vec3 specularEnvironmentR90 = vec3(1.0, 1.0, 1.0) * reflectance90;
 
+	//debugPrintfEXT("frag camPos: %f %f %f\n", camPos.x, camPos.y, camPos.z);
+	//debugPrintfEXT("frag inWorldPos: %f %f %f\n", inWorldPos.x, inWorldPos.y, inWorldPos.z);
 	vec3 n = (material.normalTextureSet > -1) ? getNormal(material) : normalize(inNormal);
 	//n.y *= -1.0f;
 	vec3 v = normalize(camPos - inWorldPos);    // Vector from surface point to camera
 	vec3 l = normalize(uboParams.lightDir.xyz);     // Vector from surface point to light
 	vec3 h = normalize(l+v);                        // Half vector between both l and v
+
+	// TODO: fix reflection!!!!
 	vec3 reflection = normalize(reflect(-v, n));
+	reflection = pickIblDir(n, v);
 	//reflection.y = -reflection.y;
 
 	float NdotL = clamp(dot(n, l), 0.001, 1.0);
@@ -334,29 +464,43 @@ void main() {
 	float G = geometricOcclusion(pbrInputs);
 	float D = microfacetDistribution(pbrInputs);
 
-	vec3 u_LightColor = vec3(1.0) * uboParams.intensity;
+	vec3 u_LightColor = uboParams.lightColor.rgb * uboParams.intensity;
+	//debugPrintfEXT("frag uboParams.intensity %f:\n", uboParams.intensity);
 
 	// Calculation of analytical lighting contribution
 	vec3 diffuseContrib = (1.0 - F) * diffuse(pbrInputs);
 	vec3 specContrib = F * G * D / (4.0 * NdotL * NdotV);
 	// Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
 	vec3 color = NdotL * u_LightColor * (diffuseContrib + specContrib);
+//	outColor = vec4(color, baseColor.a);
+//	return;
 
 	// Calculate lighting contribution from image based lighting source (IBL)
-	color += getIBLContribution(pbrInputs, n, reflection);
+	vec3 iblcolor = getIBLContribution(pbrInputs, n, reflection, material);
+//	outColor = vec4(iblcolor.rgb, baseColor.a);
+//	return;
+	color += iblcolor;
 
 	const float u_OcclusionStrength = 1.0f;
 	// Apply optional PBR terms for additional (optional) shading
 	if (material.occlusionTextureSet > -1) {
-		float ao = textureBindless2D(material.occlusionTextureSet, (material.texCoordSets.occlusion == 0 ? inUV0 : inUV1)).r;
+		float ao = textureBindless2D(material.occlusionTextureSet, (material.coord_set_occlusion == 0 ? inUV0 : inUV1)).r;
 		color = mix(color, color * ao, u_OcclusionStrength);
 	}
 
 	vec3 emissive = material.emissiveFactor.rgb * material.emissiveStrength;
+	//debugPrintfEXT("frag material.emissiveFactor.rgb: %f %f %f\n", material.emissiveFactor.rgb.r, material.emissiveFactor.rgb.g, material.emissiveFactor.rgb.b);
+	//debugPrintfEXT("     material.emissiveStrength %f:\n", material.emissiveStrength);
+
 	if (material.emissiveTextureSet > -1) {
-		emissive *= SRGBtoLINEAR(textureBindless2D(material.emissiveTextureSet, material.texCoordSets.emissive == 0 ? inUV0 : inUV1)).rgb;
+		vec3 em = SRGBtoLINEAR(textureBindless2D(material.emissiveTextureSet, material.coord_set_emissive == 0 ? inUV0 : inUV1)).rgb;
+		//debugPrintfEXT("frag emissive texture: %f %f %f\n", em.r, em.g, em.b);
+		emissive *= em;
 	};
 	color += emissive;
 	
 	outColor = vec4(color, baseColor.a);
+
+	//outColor = vec4(1, 1, 1, 1);
+	//outColor = baseColor;
 }

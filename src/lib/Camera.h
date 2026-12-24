@@ -1,8 +1,5 @@
 #pragma once
 
-// forward declarations
-class WorldObject;
-
 enum class MovementWalkingSubtype {
     NoGradient, // simply move with const horizontal speed
     GradientTriangle, // move with gradient, i.e. move faster uphill, slower downhill, only current triangle will be looked at
@@ -25,10 +22,10 @@ struct Movement {
 	float camAboveGround = 1.65f;
 	const float kmh2ms = 1000.0f / 3600.0f; // 1 km/h == 1000m/h == 0.277 m/s
 	// speeds defined in m/s:
-	const float walkSpeedMS = 3.5f * kmh2ms;
-	const float runSpeedMS = 10.0f * kmh2ms;
-    const float fallSpeedMS = 200.0f * kmh2ms; // only constant fall speed for now
-	const float fallHeight = 0.01f; // 1cm or more above ground means we are falling
+	float walkSpeedMS = 3.5f * kmh2ms;
+	float runSpeedMS = 10.0f * kmh2ms;
+    float fallSpeedMS = 200.0f * kmh2ms; // only constant fall speed for now
+	float fallHeight = 0.01f; // 1cm or more above ground means we are falling
     // movement vectors, depend on camera type
 	glm::vec3 forward = glm::vec3();
 	glm::vec3 right = glm::vec3();
@@ -75,9 +72,9 @@ public:
 	void calcMovement(Movement& mv, glm::quat orientation, glm::vec3& moveSpeed,
 		float acceleration_, float damping_, float maxSpeed_, float fastCoef_, double deltaSeconds, bool VRMode = false);
 
-    // move object to fixed position relative to camera, applying the given position and orientation deltas.
-    // final position and right/up/forward vectors are returned if non-null parameters are given for position and movement
-	glm::mat4 moveObjectToCameraSpace(WorldObject* wo, const glm::vec3& deltaPos, const glm::vec3& deltaOri, glm::vec3* finalPosition = nullptr, Movement* finalMovement = nullptr);
+	// move object to fixed position relative to camera, applying the given position and orientation deltas.
+	// final position and right/up/forward vectors are returned if non-null parameters are given for position and movement
+	void moveObjectToCameraSpace(SceneObject* wo, const glm::vec3& deltaPos, const glm::vec3& deltaOri, glm::vec3* finalPosition = nullptr, Movement* finalMovement = nullptr);
 	Movement movement;
 };
 
@@ -147,6 +144,14 @@ public:
 	void setConstantSpeed(float speed) {
 		if (positioner) {
 			positioner->movement.constantSpeed = speed;
+		}
+    }
+    void resetSpeed(Movement mv) {
+        if (positioner) {
+			positioner->movement.walkSpeedMS = mv.walkSpeedMS;
+			positioner->movement.runSpeedMS = mv.runSpeedMS;
+			positioner->movement.fallSpeedMS = mv.fallSpeedMS;
+			positioner->movement.fallHeight = mv.fallHeight;
 		}
     }
 private:

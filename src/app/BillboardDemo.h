@@ -1,7 +1,7 @@
 #pragma once
 
 // generate billboards to review mass rendering
-class BillboardDemo : ShadedPathApplication, public AppSupport
+class BillboardDemo : public ShadedPathApplication, public AppSupport
 {
 public:
     void run(ContinuationInfo* cont) override;

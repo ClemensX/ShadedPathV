@@ -1,5 +1,6 @@
 #version 460
 #extension GL_EXT_debug_printf : enable
+#define DEBUG_PRINTF
 #extension GL_EXT_mesh_shader : enable
 #extension GL_ARB_gpu_shader_int64 : require
 #extension GL_EXT_buffer_reference : require
@@ -7,300 +8,227 @@
 #extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
 
 #include "common_cpp_shader.h"
-#include "shadermaterial.glsl"
 #include "pbr_mesh_common.glsl"
-
-// default set (0) bindings:
-// binding 0: global UBO (MVP)
-// binding 1: per-model UBO (PBR, model matrix, bounding box, meshlet count, material, flags)
-// mesh storage buffer (for all meshes) is bindless!!
-// set 1 bindings:
-// binding 0: global textures
-
-layout(local_size_x = 1) in; // not using the usual 32 threads per workgroup, but only 1 as we implement object culling and LOD object selection here
 
 taskPayloadSharedEXT TaskPayload payload;
 
-GPUMeshIndexBuffer gpuIndices = GPUMeshIndexBuffer(pushConstants.meshStorageBufferAddress + 0);
-GPUMeshInfoBuffer gpuInfos = GPUMeshInfoBuffer(pushConstants.baseAddressInfos);
+// test glsl packing rules
+layout(local_size_x = 1) in; // not using the usual 32 threads per workgroup, but only 1 as we implement object culling and LOD object selection here
+GPUFrameParam uboParams = gpuFrameParams.frameParam[0];
 
-//uint meshIndex = 9;
-//MeshletDescs meshletDescs = MeshletDescs(pushConstants.meshStorageBufferAddress + gpuInfos.info[meshIndex].meshletOffset);
-//GlobalIndexBuffer globalIndexBuffer = GlobalIndexBuffer(pushConstants.meshStorageBufferAddress + gpuInfos.info[meshIndex].globalIndexOffset);
-//PrimitiveIndexBuffer primitiveIndexBuffer = PrimitiveIndexBuffer(pushConstants.meshStorageBufferAddress + gpuInfos.info[meshIndex].localIndexOffset);
-//VertexBuffer vertices = VertexBuffer(pushConstants.meshStorageBufferAddress + gpuInfos.info[meshIndex].vertexOffset);
+mat4 makeModelMatrix(vec3 pos, vec3 rot, vec3 scale, mat4 baseTransform)
+{
+    float cx = cos(rot.x);
+    float sx = sin(rot.x);
+    float cy = cos(rot.y);
+    float sy = sin(rot.y);
+    float cz = cos(rot.z);
+    float sz = sin(rot.z);
 
-void logPayload() {
-    debugPrintfEXT("TaskPayload: meshletIndex %u, meshIndex %u\n", payload.meshletIndex, payload.meshIndex);
-}
+    mat4 rotationX = mat4(
+        1.0, 0.0, 0.0, 0.0,
+        0.0,  cx,  sx, 0.0,
+        0.0, -sx,  cx, 0.0,
+        0.0, 0.0, 0.0, 1.0
+    );
 
-void check_inputs() {
-    GPUMeshIndex gi = gpuIndices.index[0];
-    //debugPrintfEXT("TASK SHADER GPUIndex 0 0: %llx\n", test.gpuMeshInfoBaseAddress[0]);//gi.gpuMeshInfoBaseAddress[0]);
-    debugPrintfEXT("TASK SHADER GPUIndex 0 0: %x\n", gi.gpuMeshInfoIndex[0]);
-    //GPUMeshInfoBuffer gpuInfos = GPUMeshInfoBuffer(pushConstants.meshStorageBufferAddress + gi.gpuMeshInfoBaseAddress[0]);
-    debugPrintfEXT("TASK SHADER GPUInfo 0: meshlet offset: %llx\n", gpuInfos.info[0].meshletOffset);
+    mat4 rotationY = mat4(
+         cy, 0.0, -sy, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+         sy, 0.0,  cy, 0.0,
+        0.0, 0.0, 0.0, 1.0
+    );
 
-    uint meshIndex = 0;
-    VertexBuffer vertices = VertexBuffer(pushConstants.meshStorageBufferAddress + gpuInfos.info[meshIndex].vertexOffset);
-    PBRVertex v = vertices.vertex[0];
-    //debugPrintfEXT("TASK SHADER: vertex[0]: %f %f %f\n", v.position.x, v.position.y, v.position.z);
-    v = vertices.vertex[1];
-    //debugPrintfEXT("TASK SHADER: vertex[1]: %f %f %f\n", v.position.x, v.position.y, v.position.z);
-    //debugPrintfEXT("TASK SHADER: you have %d meshlets in this mesh!\n", model_ubo.meshletsCount);
-    //debugPrintfEXT("TASK SHADER: mesh buffer base address %llx\n", model_ubo.GPUMeshStorageBaseAddress);
-    //debugPrintfEXT("TASK SHADER: vertex offset %d\n", model_ubo.vertexOffset);
+    mat4 rotationZ = mat4(
+         cz,  sz, 0.0, 0.0,
+        -sz,  cz, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0
+    );
 
-//    vec4 v = ubo.model[0];
-//    //debugPrintfEXT("model %f %f %f %f\n", v.x, v.y, v.z, v.w);
-//    v = ubo.view[0];
-//    //debugPrintfEXT("view %f %f %f %f\n", v.x, v.y, v.z, v.w);
-//    v = ubo.proj[0];
-//    //debugPrintfEXT("proj %f %f %f %f\n", v.x, v.y, v.z, v.w);
-//    v = ubo.baseColor;
-//    //debugPrintfEXT("col %f %f %f %f\n", v.x, v.y, v.z, v.w);
-//    //vec3 cp = ubo.camPos;
-//    //debugPrintfEXT("cam %f %f %f\n", ubo.camPos.x, ubo.camPos.y, ubo.camPos.z);
-//
-    PrimitiveIndexBuffer primitiveIndexBuffer = PrimitiveIndexBuffer(pushConstants.meshStorageBufferAddress + gpuInfos.info[meshIndex].localIndexOffset);
-    uint index = 3;
-    uint byteValue0 = (primitiveIndexBuffer.primitiveIndices[index / 4] >> ((index % 4) * 8)) & 0xFFu;
-    index = 4;
-    uint byteValue1 = (primitiveIndexBuffer.primitiveIndices[index / 4] >> ((index % 4) * 8)) & 0xFFu;
-    index = 5;
-    uint byteValue2 = (primitiveIndexBuffer.primitiveIndices[index / 4] >> ((index % 4) * 8)) & 0xFFu;
-    //debugPrintfEXT("TASK SHADER byte values: %d %d %d\n", byteValue0, byteValue1, byteValue2);
+    mat4 rotationMatrix = rotationZ * rotationY * rotationX;
 
-    //uint globalIndex0 = globalIndexBuffer.index[4];
-    //debugPrintfEXT("TASK SHADER global index[0..4] %d %d %d %d %d\n", globalIndexBuffer.index[0],globalIndexBuffer.index[1],globalIndexBuffer.index[2],globalIndexBuffer.index[3],globalIndexBuffer.index[4]);
+    mat4 translation = mat4(
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        pos.x, pos.y, pos.z, 1.0
+    );
 
-    MeshletDescs meshletDescs = MeshletDescs(pushConstants.meshStorageBufferAddress + gpuInfos.info[meshIndex].meshletOffset);
-    uvec4 uv = meshletDescs.packedMeshlets[1];
-    //debugPrintfEXT("meshlet uvec4[0] %f %f %f %f\n", uv.x, uv.y, uv.z, uv.w);
-    MeshletDesc meshlet = unpackMeshletDesc(uv);
-    uint indexBufferOffset = meshlet.indexBufferOffset;
-    //debugPrintfEXT("TASK SHADER meshlet indexBufferOffset %d\n", indexBufferOffset);
+    mat4 scaling = mat4(
+        scale.x, 0.0, 0.0, 0.0,
+        0.0, scale.y, 0.0, 0.0,
+        0.0, 0.0, scale.z, 0.0,
+        0.0, 0.0, 0.0, 1.0
+    );
 
-    PBRVertex vert = vertices.vertex[1];
-    //debugPrintfEXT("TASK SHADER vertex[1] position %f %f %f\n", vert.position.x, vert.position.y, vert.position.z);
-
-	vec3 w = ubo.camPos;
-	//debugPrintfEXT("cam pos %f %f %f\n", w.x, w.y, w.z);
-
-    vec4 v2 = model_ubo.model[0];
-    //debugPrintfEXT("model_ubo %f %f %f %f\n", v.x, v.y, v.z, v.w);
-
-    BoundingBox bb = model_ubo.boundingBox;
-    //debugPrintfEXT("bb min %f %f %f\n", bb.min.x, bb.min.y, bb.min.z);
-    //debugPrintfEXT("bb max %f %f %f\n", bb.max.x, bb.max.y, bb.max.z);
-
-
-    uint meshletsCount = model_ubo.meshletsCount;
-    //uint meshletIndex = gl_GlobalInvocationID.x;
-    uint meshletIndex = gl_WorkGroupID.x;
-    uint localIndex = gl_LocalInvocationID.x;
-    //if (meshletIndex > 2506)
-    //debugPrintfEXT("TASK SHADER WrkGrop.x %d localIndex %d meshletsCount %d\n", meshletIndex, localIndex, meshletsCount);
-
-	ShaderMaterial material = model_ubo.material;
-	uint u0 = material.texCoordSets.baseColor;
-	uint u1 = material.texCoordSets.normal;
-	uint u2 = material.texCoordSets.occlusion;
-	//debugPrintfEXT("task coord sets base %d normal %d occlusion %d\n", u0, u1, u2);
-    //debugPrintfEXT("task coord base %f %f %f %f spec %f %f %f %f\n", material.baseColorFactor.x, material.baseColorFactor.y, material.baseColorFactor.z, material.baseColorFactor.w, material.specularFactor.x, material.specularFactor.y, material.specularFactor.z, material.specularFactor.w);
-    //debugPrintfEXT("task shader material workflow %f base set %d\n", material.workflow, material.baseColorTextureSet);
-
-    uint flags = model_ubo.flags;
-    bool isRenderingDisabled = (flags & MODEL_RENDER_FLAG_DISABLE) != 0;
-	//debugPrintfEXT("TASK SHADER: rendering disabled %d\n", isRenderingDisabled);
-   // debugPrintfEXT("TASK SHADER: vertex offset %d\n", model_ubo.vertexOffset);
-
-
-}
-
-// all objects farther away as max_lod are invisible
-float max_lod[] = {
-  300.0, // LOD_CATEGORY_GENERAL
-   600.0, // LOD_CATEGORY_SMALL_GRASS
-   600.0, // LOD_CATEGORY_SIMPLE_STONE
-};
-
-// max lod index used (assets must have at least that many LODs! 0..max)
-int max_lod_index[] = {
-  9, // LOD_CATEGORY_GENERAL
-  4, // LOD_CATEGORY_SMALL_GRASS
-  4, // LOD_CATEGORY_SIMPLE_STONE
-};
-
-// select lod index based on distance thresholds (first entry irrelevant)
-float fixed_lod[][10] = {
-{ 0, 1, 5, 10, 15, 25, 30, 50, 70, 150 }, // LOD_CATEGORY_GENERAL
-{ 0, 15, 40, 50, 60, -1, -1, -1, -1, -1 }, // LOD_CATEGORY_SMALL_GRASS
-{ 0, 70, 170, 300, 500, -1, -1, -1, -1, -1 }, // LOD_CATEGORY_SIMPLE_STONE
-};
-
-int indexMesh[] = {0,2,4,6,8,10,12,14,15,16,1,3,5,7,9,11,13,14,15,16};
-
-
-// Calculates the LOD index based on the given lod distances and current distance.
-// lod: array of LOD distances (lod[1]..lod[9]), lod[0] is unused.
-// distance: current camera-to-object distance, scaled to 1m width!!
-// Returns: LOD index in range 0..9 (0 = closest, 9 = farthest).
-uint calculateLODIndex(uint lod_category, float distance) {
-    //debugPrintfEXT("TASK SHADER: LOD category %u distance %f\n", lod_category, distance);
-    //    if (lod_category == LOD_CATEGORY_SMALL_GRASS) {
-    //        return LOD_CATEGORY_INVISIBLE; // do not render this object at all
-    //    }
-    //return 9; // always use lowest LOD for testing
-    // LOD 0 is always used for distance < lod[1]
-
-    if (distance >= max_lod[lod_category]) {
-        return LOD_CATEGORY_INVISIBLE; // do not render this object at all
-    }
-    int max_index = max_lod_index[lod_category];
-    for (int i = max_index; i >= 1; --i) {
-        float v = fixed_lod[lod_category][i];
-        if (v < 0) debugPrintfEXT("TASK SHADER: ERROR: invalid fixed_lod value %f for category %u index %d\n", v, lod_category, i);
-        if (distance >= v) {
-            return i;
-        }
-    }
-    return 0;
+    return translation * rotationMatrix * scaling * baseTransform;
 }
 
 void main() {
-    //check_inputs();
-    //debugPrintfEXT("TASK SHADER: render model %d\n", model_ubo.meshNumber);
+    //printGPUBufferAddresses();
+    //verifyMesh(0);
+    //verifyMaterial(0);
+    //verifyMaterial(1);
+    //verifyModel(1);
+    //verifyFrameParam(0);
+    //verifyCamPos();
+    
+//    if (pushConstants.isMovingObject != 0) {
+//        GPUModel model = gpuModelsMoving.model[pushConstants.objectNum];
+//        GPUModelParam param = gpuModelsParam.param[pushConstants.objectNum];
+//        debugPrintfEXT("pbr.task: moving model mesh %u pos.x %f rot.y %f scale.z %f\n", model.meshNumber, param.pos.x, param.rot.y, param.scale.z);
+//        //debugPrintfEXT("pbr.task: objectNum %u is moving, skipping\n", pushConstants.objectNum);
+//        return;
+//    }
+    //debugPrintfEXT("pbr.task: objectNum %u is NOT moving\n", pushConstants.objectNum);
+    bool debugIndices = false;
+    bool debugInfos = false;
+    //debugPrintfEXT("pbr.task ubo: frameNum %u\n", ubo.frameNum);
+    //debugPrintfEXT("pbr.task: objectNum %u\n", pushConstants.objectNum);
 
-    //debugPrintfEXT("TASK SHADER: model flags: %d\n", model_ubo.flags);
-    //debugPrintfEXT("TASK SHADER PUUUUSH: : %llx\n", pushConstants.meshStorageBufferAddress);
-    //debugPrintfEXT("TASK SHADER: model_ubo.GPUMeshStorageBaseAddress %llx\n", model_ubo.GPUMeshStorageBaseAddress);
-    if (model_ubo.meshNumber == 0) {
-        //debugPrintfEXT("TASK SHADER: model_ubo.meshNumber is ZERO! This is invalid!\n");
+    mat4 modelmat;
+    GPUModel model;
+    GPUMeshInfo mesh;
+    bool isRenderingDisabled;
+    if (pushConstants.isMovingObject != 0) {
+        model = gpuModelsMoving.model[pushConstants.objectNum];
+        mesh = gpuInfos.info[model.meshNumber];
+        GPUModelParam param = gpuModelsParam.param[pushConstants.objectNum];
+        isRenderingDisabled = (model.flags & MODEL_RENDER_FLAG_DISABLE) != 0 || (param.flags & MODEL_RENDER_FLAG_DISABLE) != 0;
+        //debugPrintfEXT("pbr.task: mesh %u next %x lod table index %x #meshlets: %d\n", mesh.index, mesh.next, mesh.lodIndex, mesh.meshletCount);
+        //debugPrintfEXT("pbr.task: moving model mesh %u material_lod_category %u %u\n", model.meshNumber, model.material_lod_category, LOD_CATEGORY_SMALL_GRASS);
+        float max = LOD_ENTRIES[0].maxDistance;
+        int index = calculateLODIndex(0, max);
+        //debugPrintfEXT("pbr.task: lod 0 maxDistance %f %d\n", max, index);
+        //debugPrintfEXT("pbr.task: moving model mesh %u pos.x %f rot.y %f scale.z %f, flags %u\n", model.meshNumber, param.pos.x, param.rot.y, param.scale.z, param.flags);
+        modelmat = makeModelMatrix(param.pos, param.rot, param.scale, mesh.baseTransform);
+        //modelmat = 1.0;
+//        debugPrintfEXT("pbr.task: moving model mesh %u next %u  mesh next %u\n", model.meshNumber, model.next, mesh.next);
+//        if (mesh.next == -1) {
+//            debugPrintfEXT("pbr.task: moving model mesh %u has next == -1\n", model.meshNumber);
+//        }
+    } else {
+        model = gpuModels.model[pushConstants.objectNum];
+        isRenderingDisabled = (model.flags & MODEL_RENDER_FLAG_DISABLE) != 0;
+        //debugPrintfEXT("pbr.task: FIXED OBJ mdl %d  %f %f %f %f\n", pushConstants.objectNum, model.model[0][0], model.model[0][1], model.model[0][2], model.model[0][3]);
+//        debugPrintfEXT("                  %f %f %f %f\n", model.model[1][0], model.model[1][1], model.model[1][2], model.model[1][3]);
+//        debugPrintfEXT("                  %f %f %f %f\n", model.model[2][0], model.model[2][1], model.model[2][2], model.model[2][3]);
+//        debugPrintfEXT("                  %f %f %f %f\n", model.model[3][0], model.model[3][1], model.model[3][2], model.model[3][3]);
+
+        mesh = gpuInfos.info[model.meshNumber];
+        modelmat = model.model * mesh.baseTransform;
+//        debugPrintfEXT("pbr.task: stationary model %u next %u  mesh next %u\n", model.meshNumber, model.next, mesh.next);
+//        if (mesh.next == -1) {
+//            debugPrintfEXT("pbr.task: stationary model mesh %u has next == -1\n", model.meshNumber);
+//        }
     }
-    bool isRenderingDisabled = (model_ubo.flags & MODEL_RENDER_FLAG_DISABLE) != 0;
-    bool isGpuLodEnabled = (model_ubo.flags & MODEL_RENDER_FLAG_GPU_LOD) != 0;
+    bool isGpuLodEnabled = (model.flags & MODEL_RENDER_FLAG_GPU_LOD) != 0;
+    GPUMaterial material = gpuMaterials.material[mesh.material];
+    //debugPrintfEXT("pbr.task: material: %d lod9 mesh: %d\n", mesh.material, material.lodInfo.lodMeshInfoIndex[9]);
+    //debugPrintfEXT("pbr.task: lod enabled: %d\n", isGpuLodEnabled);
 
-    // disable some objects for testing
-//    if ((model_ubo.objectNum > 50)) {
-//        isRenderingDisabled = true;
-//    }
-///   if ((model_ubo.objectNum & 1u) != 0) {
-//        isRenderingDisabled = true;
-//    }
-//
-    mat4 model = model_ubo.model;
-    mat4 view = ubo.view;
-    mat4 proj = ubo.proj;
-    mat4 mvp = proj * view * model;
+    payload.realMeshIndex = model.meshNumber;
+    payload.modelflags = model.flags;
+    // test lods:
+    //mesh = gpuInfos.info[material.lodInfo.lodMeshInfoIndex[7]];
 
-    //debugPrintfEXT("TASK SHADER: object %u flags %d disabled %d\n", model_ubo.objectNum, model_ubo.flags, isRenderingDisabled);
-    if (!isRenderingDisabled) {
-        // check if object is outside frustrum
-        bool isOutside = isOutsideView(model_ubo.boundingBox, mvp);
-        if (isOutside) {
-            isRenderingDisabled = true;
-//            BoundingBox bb = model_ubo.boundingBox;
-//            // get BB in world coords:
-//            BoundingBox bbWorld = bb;
-//            vec4 bbMinWorld = model * vec4(bb.min, 1.0);
-//            vec4 bbMaxWorld = model * vec4(bb.max, 1.0);
-//            bbWorld.min = bbMinWorld.xyz / bbMinWorld.w;
-//            bbWorld.max = bbMaxWorld.xyz / bbMaxWorld.w;
-//            debugPrintfEXT("TASK SHADER: OUTSIDE bb WORLD min X %f %f\n", bbWorld.min.x, bbWorld.max.x);
-        }
+    payload.realMeshIndex = mesh.index;
+    uint meshIndex = mesh.index;
+
+    //verifyTextures(material);
+
+    // check if object is disabled:
+    if (isRenderingDisabled) {
+        //debugPrintfEXT("YYYYYYYYYYYYYYYY pbr.task: objectNum %u is disabled, skipping\n", pushConstants.objectNum);
+        return;
+    }
+    // check if irradiance and prefilter are set correctly:
+    // usually irradiance and envcube are 0 if not set, but compating them seems more defensive style
+    if (uboParams.prefilteredCubeMipLevels == 0 || uboParams.irradiance == uboParams.envcube) {
+        //debugPrintfEXT("pbr.task: objectNum %u has invalid irradiance or prefilter texture indices, disabling rendering\n", pushConstants.objectNum);
+        isRenderingDisabled = true;
     }
     if (isRenderingDisabled) {
-        // signal to mesh shader that this object is culled/disabled.
-        payload.meshletIndex = PAYLOAD_CULLED;
-        payload.mvp = mvp;
-        //debugPrintfEXT("TASK SHADER: RENDERING DISABLED for object %d, payload %u\n", model_ubo.objectNum, payload.meshletIndexX);
-        // Emit a single dummy mesh task so the pipeline/driver receives a mesh task invocation.
-        // The mesh shader must test for payload.meshletIndex == PAYLOAD_CULLED and return immediately.
-        //debugPrintfEXT("TASK INV[%u,%u] frame %u OBJ %u disabled=%u\n", gl_WorkGroupID.x, gl_LocalInvocationID.x, ubo.frameNum, model_ubo.objectNum, isRenderingDisabled);
-        //EmitMeshTasksEXT(1, 1, 1);
-        EmitMeshTasksEXT(0, 0, 0);
+        //debugPrintfEXT("pbr.task: objectNum %u is disabled, skipping\n", pushConstants.objectNum);
         return;
+    }
+
+    mat4 view = ubo.view;
+    mat4 proj = ubo.proj;
+    mat4 mvp = proj * view * modelmat;
+
+    // bounding box checks:
+    if (!isRenderingDisabled) {
+        // check if object is outside frustrum
+        bool isOutside = isOutsideView(mesh.boundingBox, mvp);
+        if (isOutside) {
+            isRenderingDisabled = true;
+            //debugPrintfEXT("pbr.task: objectNum %u OUTSIDE\n", pushConstants.objectNum);
+            return;
+        } else {
+            //debugPrintfEXT("pbr.task: draw objectNum %u from mesh %u with %u meshlets, flags: %x\n", pushConstants.objectNum, model.meshNumber, mesh.meshletCount, model.flags);
+        }
     }
     // spurious error: we get here in spite of the return; above... 
     if (isRenderingDisabled) {
-        //debugPrintfEXT("TASK INV[%u,%u] frame %u OBJ %u disabled=%u\n", gl_WorkGroupID.x, gl_LocalInvocationID.x, ubo.frameNum, model_ubo.objectNum, isRenderingDisabled);
+        //debugPrintfEXT("ERROR!! TASK INV[%u,%u] frame %u OBJ %u disabled=%u\n", gl_WorkGroupID.x, gl_LocalInvocationID.x, ubo.frameNum, pushConstants.objectNum, isRenderingDisabled);
+        // TODO: check if still needed to correctly disable the mesh shader for this object: EmitMeshTasksEXT(0, 0, 0);
         return;
     }
-    float diameter = 0;
-    vec3 realObjPos; // calc middle of BB
-    if (true) {
-        // output passed object size and calculated width:
-        BoundingBox bb = model_ubo.boundingBox;
-        // get BB in world coords:
-        BoundingBox bbWorld = bb;
-        vec4 bbMinWorld = model * vec4(bb.min, 1.0);
-        vec4 bbMaxWorld = model * vec4(bb.max, 1.0);
-        bbWorld.min = bbMinWorld.xyz / bbMinWorld.w;
-        bbWorld.max = bbMaxWorld.xyz / bbMaxWorld.w;
-        // diameter is always bb max - bb min
-        diameter = length(bbWorld.max - bbWorld.min);
-        //if (model_ubo.objectNum == 0) debugPrintfEXT("TASK SHADER: object %u BB %f %f %f --> %f %f %f\n", model_ubo.objectNum, bbWorld.min.x, bbWorld.min.y, bbWorld.min.z, bbWorld.max.x, bbWorld.max.y, bbWorld.max.z);
-        //if (model_ubo.objectNum == 0) debugPrintfEXT("TASK SHADER: object %u calc diameter %f , flags %d\n", model_ubo.objectNum, diameter, model_ubo.flags);
-        // calc object position as middle of BB:
-        realObjPos = (bbWorld.min + bbWorld.max) * 0.5f;
-        // log realObjPos:
-        //if (model_ubo.objectNum == 0) debugPrintfEXT("TASK SHADER: object %u realObjPos %f %f %f\n", model_ubo.objectNum, realObjPos.x, realObjPos.y, realObjPos.z);
 
+    // enable e.g. to see if OUTSIDE calculation is correct
+    //debugPrintfEXT("pbr.task: rendering objectNum %u\n", pushConstants.objectNum);
+    if (isGpuLodEnabled) {
+        vec4 posw = calcRealObjectPosition(mesh.boundingBox, modelmat);
+        vec3 realObjPos = posw.xyz;
+        float diameter = posw.w;
+        //debugPrintfEXT("pbr.task: LOD objectNum %u\n", pushConstants.objectNum);
+        // scale to have 1m cube diameter for LOD 0 object:
+        float scale = 1.732f / diameter;
+        //debugPrintfEXT("TASK SHADER: diameter %f scale %f\n", diameter, scale);
+        vec3 camPos = ubo.camPos;
+        //debugPrintfEXT("TASK SHADER: camPos %f %f %f\n", camPos.x, camPos.y, camPos.z);
+        vec3 objPos = realObjPos; //model_ubo.objPos;
+        //debugPrintfEXT("TASK SHADER: object %u objPos %f %f %f\n", pushConstants.objectNum, objPos.x, objPos.y, objPos.z);
+        float dist = length(camPos - objPos);
+        float distScaled = dist * scale;
+        //debugPrintfEXT("TASK SHADER: object %u dist %f scaled %f\n", pushConstants.objectNum, dist, distScaled);
+        // apply lod calculation:
+        int cat = model.material_lod_category;
+        int lodLevel = calculateLODIndex(cat, distScaled);
+        //debugPrintfEXT("pbr.task: calculated LOD level: %d\n", lodLevel);
+        //debugPrintfEXT("pbr.task: LOD category from material: %d\n", material.lod_category);
+        //debugPrintfEXT("pbr.task: LOD category from model: %d\n", model.material_lod_category);
+        //uint lodLevel = 7;//calculateLODIndex(model_ubo.material.lod_category, distScaled);
+        if (lodLevel == LOD_CATEGORY_INVISIBLE || lodLevel < 0) return; // do not render this object at all
+        //if (model_ubo.objectNum == 0) debugPrintfEXT("TASK SHADER: object %u diameter %f dist %f dist scaled %f ==> level: %u\n", model_ubo.objectNum, diameter, dist, distScaled, lodLevel);
+        //            meshIndex = model_ubo.meshNumber * 10 + lodLevel; // we rely on proper selection of LOD 0 mesh number in app code!!
+        //            meshIndex = indexMesh[meshIndex];
+        //meshIndex = model_ubo.meshNumber + lodLevel; // we rely on proper selection of LOD 0 mesh number in app code!!
+        //debugPrintfEXT("TASK SHADER: model_ubo.meshNumber: %d lod %d\n", meshIndex, lodLevel);
+        // test lods:
+        mesh = gpuInfos.info[material.lodInfo.lodMeshInfoIndex[lodLevel]];
+        meshIndex = mesh.index;
     }
-    // Visible: emit actual mesh tasks for meshlets
-    //if (gl_WorkGroupID.x > 10962)
-    //debugPrintfEXT("TASK SHADER: gl_WorkGroupID. x %d y %d z %d\n", gl_WorkGroupID.x, gl_WorkGroupID.y, gl_WorkGroupID.z);
-    // Now each workgroup handles exactly one meshlet
-    uint meshletIndex = gl_WorkGroupID.x;  // Use workgroup ID instead of global invocation ID
-    
-    // Check if this workgroup's meshlet index is valid
-    //    if (meshletIndex >= model_ubo.meshletsCount) {
-    //        return; // Skip invalid meshlet indices
-    //    }
-  
-    if (!isRenderingDisabled) {
-        // LOD selection:
-        uint meshIndex = model_ubo.meshNumber; // default to exact mesh specified in model_ubo (for non-LOD rendering)
-        //meshIndex = 1; // TEMP TESTING
-        //debugPrintfEXT("TASK SHADER: model_ubo flags: %u\n", model_ubo.flags);
-        //debugPrintfEXT("TASK SHADER: isGpuLodEnabled: %d\n", isGpuLodEnabled ? 1 : 0);
-        //debugPrintfEXT("TASK SHADER: model_ubo.meshNumber: %d\n", meshIndex);
-        if (isGpuLodEnabled) {
-            // scale to have 1m cube diameter for LOD 0 object:
-            float scale = 1.732f / diameter;
-            //debugPrintfEXT("TASK SHADER: diameter %f scale %f\n", diameter, scale);
-            vec3 camPos = ubo.camPos;
-            //debugPrintfEXT("TASK SHADER: camPos %f %f %f\n", camPos.x, camPos.y, camPos.z);
-            vec3 objPos = realObjPos; //model_ubo.objPos;
-            //debugPrintfEXT("TASK SHADER: object %u objPos %f %f %f\n", model_ubo.objectNum, objPos.x, objPos.y, objPos.z);
-            float dist = length(camPos - objPos);
-            float distScaled = dist * scale;
-            //debugPrintfEXT("TASK SHADER: object %u dist %f scaled %f\n", model_ubo.objectNum, dist, distScaled);
 
-            uint lodLevel = calculateLODIndex(model_ubo.material.lod_category, distScaled);
-            if (lodLevel == LOD_CATEGORY_INVISIBLE) return; // do not render this object at all
-            //if (model_ubo.objectNum == 0) debugPrintfEXT("TASK SHADER: object %u diameter %f dist %f dist scaled %f ==> level: %u\n", model_ubo.objectNum, diameter, dist, distScaled, lodLevel);
-//            meshIndex = model_ubo.meshNumber * 10 + lodLevel; // we rely on proper selection of LOD 0 mesh number in app code!!
-//            meshIndex = indexMesh[meshIndex];
-            meshIndex = model_ubo.meshNumber + lodLevel; // we rely on proper selection of LOD 0 mesh number in app code!!
-            //debugPrintfEXT("TASK SHADER: model_ubo.meshNumber: %d lod %d\n", meshIndex, lodLevel);
-        }
-        // meshIndex is the LOD mesh we want to render, determine its meshlet count:
-        //meshIndex = 1;//model_ubo.meshNumber;
-        uint meshletsCount = gpuInfos.info[meshIndex].meshletCount;
-        //debugPrintfEXT("TASK SHADER: render mesh index %u with meshletsCount %u lodEnabled=%d\n", meshIndex, meshletsCount, isGpuLodEnabled ? 1 : 0);
-        // Emit selectedCount mesh shader workgroups.
-        // We emit one mesh workgroup at a time so each gets a distinct payload.meshletIndex.
-        payload.mvp = mvp;
-        payload.meshIndex = meshIndex;
-        payload.meshletIndex = 0; // never used
-        //debugPrintfEXT("TASK SHADER: mesh loop mi %u meshletIndex %u\n", mi, payload.meshletIndex);
-        //logPayload();
-        // Optionally print once for debugging:
-        // if (mi == 0u) debugPrintfEXT("TASK: object %u LOD %u selectedCount %u dist %f\n", model_ubo.objectNum, lod, selectedCount, dist);
-        EmitMeshTasksEXT(meshletsCount, 1, 1);
-        //debugPrintfEXT("TASK[%u:%u] object %u emitting meshlet %u, is disabled == %u\n", gl_WorkGroupID.x, gl_LocalInvocationID.x, model_ubo.objectNum, meshletIndex, isRenderingDisabled ? 1 : 0);
-    }
+    uint meshletsCount = mesh.meshletCount;
+    //debugPrintfEXT("TASK SHADER: render mesh index %u with meshletsCount %u lodEnabled=%d\n", meshIndex, meshletsCount, isGpuLodEnabled ? 1 : 0);
+    // Emit selectedCount mesh shader workgroups.
+    // We emit one mesh workgroup at a time so each gets a distinct payload.meshletIndex.
+    payload.mvp = mvp;
+    payload.model = modelmat;
+    payload.meshIndex = meshIndex;
+    payload.meshletIndex = 0; // never used
+    //debugPrintfEXT("TASK SHADER: mesh loop mi %u meshletIndex %u\n", mi, payload.meshletIndex);
+    //logPayload();
+    // Optionally print once for debugging:
+    // if (mi == 0u) debugPrintfEXT("TASK: object %u LOD %u selectedCount %u dist %f\n", model_ubo.objectNum, lod, selectedCount, dist);
+    //debugPrintfEXT("HIIIEEEER pbr.task: objectNum %u\n", pushConstants.objectNum);
+    //debugPrintfEXT("TASK[%u:%u] object %u emitting meshIndex %u, is disabled == %u\n", gl_WorkGroupID.x, gl_LocalInvocationID.x, pushConstants.objectNum, meshIndex, isRenderingDisabled ? 1 : 0);
+    EmitMeshTasksEXT(meshletsCount, 1, 1);
+
+
+    return;
 }
 

@@ -1,7 +1,7 @@
 #pragma once
 
 
-class LandscapeDemo : ShadedPathApplication, public AppSupport
+class LandscapeDemo : public ShadedPathApplication, public AppSupport
 {
 public:
     void run(ContinuationInfo* cont) override;

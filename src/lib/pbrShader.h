@@ -1,22 +1,21 @@
 #pragma once
 
 struct MeshInfo;
-class WorldObject;
 
 // forward
 class PBRSubShader;
 
-// make sure to match the push_constant layout in the shader
-struct PBRPushConstants {
-	uint64_t baseAddressIndices;
-	uint64_t baseAddressInfos;
-};
-
-const VkPushConstantRange pbrPushConstantRange = {
-	VK_SHADER_STAGE_TASK_BIT_EXT | VK_SHADER_STAGE_MESH_BIT_EXT, // stageFlags
-	0, // offset
-	sizeof(PBRPushConstants) // size
-};
+//// make sure to match the push_constant layout in the shader
+//struct PBRPushConstants {
+//	uint64_t baseAddressIndices;
+//	uint64_t baseAddressInfos;
+//};
+//
+//const VkPushConstantRange pbrPushConstantRange = {
+//	VK_SHADER_STAGE_TASK_BIT_EXT | VK_SHADER_STAGE_MESH_BIT_EXT, // stageFlags
+//	0, // offset
+//	sizeof(PBRPushConstants) // size
+//};
 
 // pbr shader draws objects read from glTF files with PBR lighing
 class PBRShader : public ShaderBase {
@@ -25,7 +24,7 @@ public:
 
 	std::vector<VulkanResourceElement> vulkanResourceDefinition = {
 		{ VulkanResourceType::MVPBuffer },
-		{ VulkanResourceType::UniformBufferDynamic },
+//		{ VulkanResourceType::UniformBufferDynamic },
 		{ VulkanResourceType::GlobalTextureSet },
 		{ VulkanResourceType::VertexBufferStatic },
 		{ VulkanResourceType::MeshShader }
@@ -34,7 +33,19 @@ public:
 	//struct Vertex : public ::PBRVertex {};
     using Vertex = ::PBRVertex;
 
-    // make sure structure matches UBOParams in pbr_mesh_common.glsl
+	// *** new buffer structures
+
+	// Push constants - Per draw call
+	struct DrawPushConstants {
+		uint32_t objectNum;			// 4 bytes only!
+		uint32_t isMovingObject;    // signal moving object if != 0
+		uint32_t pad1;				// pad to 16-byte multiple if desired (optional)
+		uint32_t pad2;				// pad to 16-byte multiple if desired (optional)
+	};
+	
+	// *** new buffer structures end
+
+	// make sure structure matches UBOParams in pbr_mesh_common.glsl
 	struct shaderValuesParams {
 		glm::vec4 lightDir;
 		glm::vec4 lightColor;
@@ -48,6 +59,7 @@ public:
 		int type; // 0=directional, 1=point, 2=spot
 	};
 
+	// Per-frame UBO (binding 0) - Set ONCE per frame
 	struct UniformBufferObject {
 		glm::mat4 model;
 		glm::mat4 view;
@@ -57,6 +69,9 @@ public:
 		uint32_t pad0;          // pad to 16-byte multiple if desired (optional)
 		uint32_t pad1;          // pad to 16-byte multiple if desired (optional)
 		uint32_t pad2;          // pad to 16-byte multiple if desired (optional)
+		GPUMemoryAddressConstants gpuMem;
+		//uint32_t pad3;
+		//uint32_t pad4;
 		glm::vec3 camPos = glm::vec3(std::numeric_limits<double>::quiet_NaN()); // signal that this is not set
 	};
 
@@ -231,8 +246,6 @@ public:
 	// get access to dynamic uniform buffer for an object (individual objects, not a common mesh)
 	DynamicModelUBO* getAccessToModel(FrameResources& tr, UINT num);
 	// get access to dynamic uniform buffer for an object (individual objects, not a common mesh)
-	DynamicModelUBO* getAccessToModel(FrameResources& tr, WorldObject* wo);
-	void copyStagingDynamicUBO(FrameResources& fr);
 
 	// upload of all objects to GPU - only valid before first render
     // sepecial care needed for compond meshes with LODs: all LODs for one primitive must be uploaded insequence (LOD 0 .. n)
@@ -240,28 +253,42 @@ public:
 
 	// per frame update of UBOs / MVPs
 	void uploadToGPU(FrameResources& tr, UniformBufferObject& ubo, UniformBufferObject& ubo2); // TODO automate handling of 2nd UBO
-	// one-time prefill PBR parameters in the dynamic Uniform Buffer.
-    // Called once before rendering starts. Apps can change settings anytime by accessing the dynamic buffer via getAccessToModel()
-	void prefillModelParameters(FrameResources& tr);
 
-	void fillTextureIndexesFromMesh(PBRTextureIndexes& ind, MeshInfo* mesh);
 	struct LightSource {
 		glm::vec3 color = glm::vec3(1.0f);
 		glm::vec3 position = glm::vec3(75.0f, 40.0f, 0.0f);
 	};
 	LightSource* getLightSource() { return &lightSource; }
-    void changeLightSource(glm::vec3 color, glm::vec3 position) {
+	void changeLightSource(glm::vec3 color, glm::vec3 position) {
 		if (commandBuffersCreated) Error("cannot change light source after command buffers have been created. Change for each model in app code!");
-        lightSource.color = color;
-        lightSource.position = position;
-    }
-	PBRPushConstants pushConstants = {};
-    
+		lightSource.color = color;
+		lightSource.position = position;
+	}
+    // we now can change the light source per frame
+	void changeLightSource(GPUFrameParam& param, glm::vec3 color, glm::vec3 position) {
+		lightSource.color = color;
+		lightSource.position = position;
+		param.lightDir = glm::vec4(glm::normalize(lightSource.position), 0.0f);
+        param.lightColor = glm::vec4(color, 1.0f);
+	}
+
+    // set GPUFrameParam for a specific frame index. This is used to set the light source and other parameters for each frame.
+	// also ensures that GPU buffers are initialized correctly.
+	void setFrameParam(const GPUFrameParam param, int index);
+
+	// fill GPUFrameParams with current light source and other parameters.
+	// Error if this is called before PBR textures are available
+    void fillStandardFrameParams(GPUFrameParam& param);
+
+	//PBRPushConstants pushConstants = {};
+	GPUMemoryAddressConstants gpuAddresses;
+    DrawPushConstants drawPush = {};
     // Public accessor for logging/debugging
     uint64_t getNextFreeDynamicUniformBufferIndex() const { return nextFreeDynamicUniformBufferIndex; }
+	// we need to have a proper setup of frame parameters for PBR rendering
+    bool checkFrameParamsSetup() const;
 
 private:
-	void prefillModelParametersSingleMesh(FrameResources& tr, MeshInfo* mi, WorldObject* obj, int uboIndex);
 	UniformBufferObject ubo = {};
 	UniformBufferObject updatedUBO = {};
 	bool disabled = false;
@@ -275,8 +302,6 @@ private:
 	VkDeviceMemory meshStorageBufferMemory = nullptr;
 	void* meshStorageBufferCPUMemory = nullptr;
     uint64_t meshStorageNextFreePos = 0;
-    // check that the object and its meshes are compatible with GPU LOD rendering
-    void checkForGpuLodCompatibility(WorldObject *wo);
 	uint64_t nextFreeDynamicUniformBufferIndex = 0; // count used dynamic UBOs
 };
 
@@ -351,7 +376,7 @@ public:
 
 	void createGlobalCommandBufferAndRenderPass(FrameResources& tr, bool update = false);
     // record draw command for one object, possibly containing multiple primitives
-	void recordDrawCommand(VkCommandBuffer& commandBuffer, FrameResources& tr, WorldObject* obj, bool isRightEye = false, bool update = false);
+	void recordDrawCommand(VkCommandBuffer& commandBuffer, FrameResources& tr, SceneObject* obj, bool isRightEye = false, bool update = false);
 	// per frame update of UBO / MVP
 	void uploadToGPU(FrameResources& tr, PBRShader::UniformBufferObject& ubo, PBRShader::UniformBufferObject& ubo2);
 
@@ -367,6 +392,7 @@ public:
 	VkBuffer uniformBuffer2 = nullptr;
 	// Model buffers
 	VkBuffer dynamicUniformBuffer = nullptr;
+	VkBuffer dynamicUniformBufferPerFrame = nullptr;
 	// VP buffer device memory
 	VkDeviceMemory uniformBufferMemory = nullptr;
 	VkDeviceMemory uniformBufferMemory2 = nullptr;
@@ -382,7 +408,7 @@ public:
 	VkDeviceMemory stagingBufferMemory = nullptr;
 private:
 	// record draw command for one primitive of one object
-	void recordDrawCommandInternal(VkCommandBuffer& commandBuffer, FrameResources& tr, MeshInfo* meshInfo, WorldObject* wo, bool isRightEye = false, bool update = false);
+	void recordDrawCommandInternal(VkCommandBuffer& commandBuffer, FrameResources& tr, GPUMeshInfo* meshInfo, SceneObject* obj, bool isRightEye = false, bool update = false);
 	PBRShader* pbrShader = nullptr;
 	VulkanResources* vulkanResources = nullptr;
 	std::string name;
@@ -393,4 +419,8 @@ private:
 	ShadedPathEngine* engine = nullptr;
 	VkDevice device = nullptr;
 	FrameResources* frameResources = nullptr;
+
+	// local vars during draw command recording:
+	// TODO: do we need multi thread protection here?
+	VkCullModeFlags recording_cull_mode;
 };

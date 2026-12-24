@@ -314,10 +314,8 @@ double static const PI2 = PI * 2.0;
 double static const PI_half = PI / 2.0;
 double static const PI_quarter = PI / 4.0;
 
-// engine headers
-
-#include "WorldCreatorInstanceLoader.h"
-#include "WorldCreator.h"
+// Engine headers — ORDER MATTERS. See deps:
+// common_cpp_shader.h -> meshsupport.h -> pbrShader.h -> Object.h -> meshInfoMetadata.h -> mstore.h
 
 #include "shader/common_cpp_shader.h"
 #include "Threads_independent.h"
@@ -329,6 +327,8 @@ double static const PI_quarter = PI / 4.0;
 #include "GameTime.h"
 #include "Util.h"
 #include "Texture.h"
+#include "meshsupport.h"
+#include "GPUMemory.h"
 #include "GlobalRendering.h"
 #include "Threads.h"
 #include "ImageConsumer.h"
@@ -342,9 +342,10 @@ double static const PI_quarter = PI / 4.0;
 #include "pbrShader.h"
 #include "CubeShader.h"
 #include "BillboardShader.h"
-#include "TerrainShader.h"
 #include "gltf.h"
 #include "Object.h"
+#include "meshInfoMetadata.h"
+#include "mstore.h"
 #include "Sound.h"
 #include "ui.h"
 #include "UIShader.h"
@@ -354,3 +355,7 @@ double static const PI_quarter = PI / 4.0;
 #include "Path.h"
 #include "World.h"
 #include "Game.h"
+
+#include "WorldCreatorInstanceLoader.h"
+#include "WorldCreator.h"
+#include "mstoreNav.h"

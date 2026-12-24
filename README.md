@@ -4,7 +4,15 @@ Game Engine in Development!
 
 ShadedPathV is a completely free C++ game engine built mainly on [Khronos standards](https://www.khronos.org/)
 
-**Please note:** ShadedPathV is in high development phase. We change something almost every day. At this time it is not recommended to use ShadedPath for anything else than tests. The interface from application to engine may change very much until release.
+## Disclaimer
+
+**This is no teaching project!** While we value code quality very high, we know of many shortcomings in the current code base.
+Following an iterative programming scheme, we want to have a working version every evening. We always add relative small changes to the existing code.
+This tends to cluttered code, not a code structure you would plan for at an empty table. From time to time we re-design a subsystem to make up for this.
+We will get better before release, but for now we just want to get things working.
+So, if you are looking for a clean code base to learn from, this is not the right place for you.
+
+ShadedPathV is in high development phase. We change something almost every day. At this time it is not recommended to use ShadedPath for anything else than tests. The interface from application to engine may change very much until release.
 
 However, if you find something useful here, please just use it in your own projects. The very liberal license allows almost any kind of usage of ShadedPath!
 
@@ -53,7 +61,34 @@ We plan to implement features according to this list:
 - [Misc](#toc-misc)
 
 <a id="toc-state"></a>
-## Current State (Q1 / 2026)
+## Current State (Q3 / 2026)
+
+## Reorganized GPU Buffers
+
+### PBR Rendering Data
+
+|            | Data                                                     | CPU Structure | CPU array | GPU Structure | GPU array |
+| --- | --- | --- | --- | --- | --- |
+| **Mesh**   | Global Buffer Offsets: <br>  vertices, indices, meshlets | GPUMeshInfo | BufferType::MeshInfos | GPUMeshInfo | gpuInfos.info[] |
+| **Stationary Model**   | model matrix, flags, mesh number, lod info   | GPUModel | BufferType::Models | GPUModel | gpuModels.model[] |
+| **Moving Model**   | "                                                | GPUModel | BufferType::ModelsMoving | GPUModel | gpuModelsMoving.model[] |
+| **Moving Model Parameters**   | position, rotation, scale             | GPUModelParam | BufferType::ModelsParam | GPUModelParam | gpuModelsParam.param[] |
+
+
+## Environment Maps
+
+You can now directly use standard image formats like png and jpg for environment maps.
+The engine will position the image center towards the -Z plane. All mipmaps are generated automatically.
+
+For performance reason you should still use ktx2 files. These can be gnerated from standard image formats with the
+*prep_env_cube.sh* script. the script is rather complicated and requires access to
+these tools: *ffmpeg, magick, toktx*.
+
+The tools take care of breaking up a panorama 2:1 image into 6 faces and organizes the faces suitable for toktx tool.
+Toktx expects faces ordered for a left-handed system, while we use a right-handed system. The script takes care of that by flipping the faces and rotating them to match our coordinate system.
+
+
+## Q1 / 2026
 
 <a id="toc-state"></a>
 ## Terrain Rendering

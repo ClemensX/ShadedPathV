@@ -1,5 +1,6 @@
 #version 460
 #extension GL_EXT_debug_printf : enable
+#define DEBUG_PRINTF
 #extension GL_EXT_mesh_shader : enable
 #extension GL_ARB_gpu_shader_int64 : require
 #extension GL_EXT_buffer_reference : require
@@ -7,9 +8,7 @@
 #extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
 
 #include "common_cpp_shader.h"
-#include "shadermaterial.glsl"
 #include "pbr_mesh_common.glsl"
-#include "debug_colors.glsl"
 
 taskPayloadSharedEXT TaskPayload payload;
 
@@ -20,57 +19,24 @@ layout(triangles) out;
 
 layout(location = 0) out PBRVertexOutFlat outVertFlat[];
 layout(location = 1) out PBRVertexOut outVert[];
+//layout(location = 9) out TaskPayload payloadOut[];
 
-GPUMeshIndexBuffer gpuIndices = GPUMeshIndexBuffer(pushConstants.meshStorageBufferAddress + 0);
-GPUMeshInfoBuffer gpuInfos = GPUMeshInfoBuffer(pushConstants.baseAddressInfos);
-
-//uint meshIndex = model_ubo.meshNumber;
 uint meshIndex = payload.meshIndex;
-MeshletDescs meshletDescs = MeshletDescs(pushConstants.meshStorageBufferAddress + gpuInfos.info[meshIndex].meshletOffset);
-GlobalIndexBuffer globalIndexBuffer = GlobalIndexBuffer(pushConstants.meshStorageBufferAddress + gpuInfos.info[meshIndex].globalIndexOffset);
-PrimitiveIndexBuffer primitiveIndexBuffer = PrimitiveIndexBuffer(pushConstants.meshStorageBufferAddress + gpuInfos.info[meshIndex].localIndexOffset);
-VertexBuffer vertices = VertexBuffer(pushConstants.meshStorageBufferAddress + gpuInfos.info[meshIndex].vertexOffset);
-/*
-*/
-/**///MeshletDescs meshletDescs = MeshletDescs(pushConstants.meshStorageBufferAddress + model_ubo.meshletOffset);
-//GlobalIndexBuffer globalIndexBuffer = GlobalIndexBuffer(pushConstants.meshStorageBufferAddress + model_ubo.globalIndexOffset);
-//PrimitiveIndexBuffer primitiveIndexBuffer = PrimitiveIndexBuffer(pushConstants.meshStorageBufferAddress + model_ubo.localIndexOffset);
-//VertexBuffer vertices = VertexBuffer(pushConstants.meshStorageBufferAddress + model_ubo.vertexOffset);
-/**/
+GPUMeshInfo mesh = gpuInfos.info[meshIndex];
+//GPUMaterial material = gpuMaterials.material[mesh.material];
+//GPUModel model = gpuModels.model[pushConstants.objectNum];
 
-void logPayload() {
-    debugPrintfEXT("TaskPayload: meshletIndex %u, meshIndex %u\n", payload.meshletIndex, payload.meshIndex);
-}
+MeshletDescs meshletDescs = MeshletDescs(mesh.meshletOffset);
+GlobalIndexBuffer globalIndexBuffer = GlobalIndexBuffer(mesh.globalIndexOffset);
+PrimitiveIndexBuffer primitiveIndexBuffer = PrimitiveIndexBuffer(mesh.localIndexOffset);
+VertexBuffer vertices = VertexBuffer(mesh.vertexOffset);
 
-void unpackAABB(uint pHigh, uint pLow, vec3 objectMin, vec3 objectMax) {
-    debugPrintfEXT("uint64 aabb value: 0x %08x %08x\n", pHigh, pLow);
-}
-
-void check_inputs() {
-    //uint maxPrim = gl_MaxMeshOutputPrimitivesEXT;
-    //uint maxVert = gl_MaxMeshOutputVerticesEXT;
-    uint meshletIndex = gl_WorkGroupID.x;
-    uvec4 uv = meshletDescs.packedMeshlets[meshletIndex];
-    //debugPrintfEXT("meshlet uvec4[0] %f %f %f %f\n", uv.x, uv.y, uv.z, uv.w);
-    MeshletDesc meshlet = unpackMeshletDesc(uv);
-    uint indexBufferOffset = meshlet.indexBufferOffset;
-    //debugPrintfEXT("MESH SHADER meshlet index %d and indexBufferOffset %d\n", meshletIndex, indexBufferOffset);
-
-    mat4 mvp = payload.mvp;
-    //debugPrintfEXT("MESH SHADER mvp %f %f %f %f\n", mvp[0][0], mvp[1][1], mvp[2][2], mvp[3][3]);
-
-    //debugPrintfEXT("MESH SHADER object render mode: flags == %d\n", model_ubo.flags);
-    ShaderMaterial material = model_ubo.material;
-    //debugPrintfEXT("mesh shader material workflow %f base set %d\n", material.workflow, material.baseColorTextureSet);
-}
-
-// Main mesh shader entry
-void main()
-{
-    //check_inputs();
-    //logPayload();
+void main() {
+    //verifyTextures(material);
+    //verifyMaterial(0);
+    //verifyFrameParam(0);
     // check for culled objects:
-    if (payload.meshletIndex == PAYLOAD_CULLED || payload.meshletIndex > gpuInfos.info[meshIndex].meshletCount) {
+    if (payload.meshletIndex == PAYLOAD_CULLED || payload.meshletIndex > mesh.meshletCount) {
         //debugPrintfEXT("MESH SHADER: payload.meshletIndex: %u\n", payload.meshletIndex);
         SetMeshOutputsEXT(0, 0);
         return;
@@ -87,8 +53,8 @@ void main()
 
     {
         // reconstruct meshlet AABB:
-        vec3 sceneMin = model_ubo.boundingBox.min;
-        vec3 sceneMax = model_ubo.boundingBox.max;
+        vec3 sceneMin = mesh.boundingBox.min;
+        vec3 sceneMax = mesh.boundingBox.max;
         uvec2 packedLowHigh;
         packedLowHigh.x = meshlet.boundingBoxLow;
         packedLowHigh.y = meshlet.boundingBoxHigh;
@@ -124,21 +90,22 @@ void main()
         return;
     }
     SetMeshOutputsEXT(vertexCount, primCount);
+    //SetMeshOutputsEXT(vertexCount, 1);
     //debugPrintfEXT("MESH SHADER INFO: vertexCount %d primCount %d\n", vertexCount, primCount);
 
     // 1. Fetch meshlet-local to global vertex mapping
-    uint use = 0;
-    for (uint v = 0; v < vertexCount; ++v) {
-        uint globalVertexIndex = globalIndexBuffer.index[indexBufferOffset + v];
-        PBRVertex vert = vertices.vertex[globalVertexIndex];
-        outVert[v].pad0 = 0.5;
-        if (vert.color0.x == 0.42) {
-            use = 1; // use this vertex for testing
-        }
-    }
-    if (use == 0 && false) {
-        return; // no vertices marked for use
-    }
+//    uint use = 0;
+//    for (uint v = 0; v < vertexCount; ++v) {
+//        uint globalVertexIndex = globalIndexBuffer.index[indexBufferOffset + v];
+//        PBRVertex vert = vertices.vertex[globalVertexIndex];
+//        outVert[v].pad0 = 0.5;
+//        if (vert.color0.x == 0.42) {
+//            use = 1; // use this vertex for testing
+//        }
+//    }
+//    if (use == 0 && false) {
+//        return; // no vertices marked for use
+//    }
     for (uint v = 0; v < vertexCount; ++v) {
         uint globalVertexIndex = globalIndexBuffer.index[indexBufferOffset + v];
         PBRVertex vert = vertices.vertex[globalVertexIndex];
@@ -149,13 +116,15 @@ void main()
         outVertFlat[v].joint0 = vert.joint0;
 
         vec4 locPos;
-	    locPos = model_ubo.model * vec4(vert.position, 1.0);
-	    outVert[v].normal = normalize(transpose(inverse(mat3(model_ubo.model))) * vert.normal);
+        mat4 modelmat = payload.model;
+        //modelmat = mat4(1.0);
+	    locPos = modelmat * vec4(vert.position, 1.0);
+	    outVert[v].normal = normalize(transpose(inverse(mat3(modelmat))) * vert.normal);
 	    //locPos.y = -locPos.y;
         vec3 worldPos = locPos.xyz / locPos.w;
 	    outVert[v].worldPos = worldPos;
         gl_MeshVerticesEXT[v].gl_Position =  ubo.proj * ubo.view * vec4(worldPos, 1.0);
-
+        //if (v == 0) debugPrintfEXT("vert[%d] position: %f %f %f\n", v, worldPos.x, worldPos.y, worldPos.z);
 //        change to true for special cases...
 //        if (false && (model_ubo.flags & MODEL_RENDER_FLAG_USE_VERTEX_COLORS) != 0) { // if model_ubo.flags & MODEL_FLAG_PRELIGHT_VERTICES
 //            // apply debug colors
@@ -163,7 +132,7 @@ void main()
 //            outVert[v].color0 = vec4(debugColor, 1.0); // apply debug color to vertex color
 //        }
     }
-        
+       
 
     // 2. Emit triangles using local indices from primitiveIndexBuffer
     // Each triangle is 3 bytes (local indices into meshlet vertex array)
@@ -187,7 +156,8 @@ void main()
         //debugPrintfEXT("MESH SHADER uint index %d value %u\n", primIndex, primitiveIndexBuffer.primitiveIndices[primIndex]);
         //debugPrintfEXT("MESH SHADER uint index %d tri %d prim %d %d %d\n", primIndex, p, byteValue0, byteValue1, byteValue2);
         gl_PrimitiveTriangleIndicesEXT[p-primStart] = uvec3(byteValue0, byteValue1, byteValue2);
+        //if (p==2) gl_PrimitiveTriangleIndicesEXT[0] = uvec3(byteValue0, byteValue1, byteValue2);
         //if (meshletIndex < 1 && p == 90) debugPrintfEXT("MESH SHADER X count %d prim %d %d %d\n", primCount, byteValue0, byteValue1, byteValue2);
     }
-
+    return;
 }
