@@ -46,6 +46,9 @@ We plan to implement features according to this list:
 
 **Table of content:**
 - [Current State](#toc-state)
+- [Reorganized GPU Buffers](#toc-gpu-buffers)
+- [Creating Stationary and Moving Objects](#toc-scene-objects)
+- [Navigating Mesh and Scene Data](#toc-mesh-navigation)
 - [Terrain Rendering](#toc-scene)
 - [World Creator 2025](#toc-wc)
 - [LOD System](#toc-lod)
@@ -61,18 +64,84 @@ We plan to implement features according to this list:
 - [Misc](#toc-misc)
 
 <a id="toc-state"></a>
-## Current State (Q3 / 2026)
+## Current State (Q4 / 2026)
 
+<a id="toc-gpu-buffers"></a>
 ## Reorganized GPU Buffers
+
+We implemeted a new system to manage GPU buffers for mesh and material data. The new system is more flexible and performs a lot better, especially for scenes with a lot of stationary objects.
+
+Stationary objects are created once with their transform parameters and never change. An application is not required to update anything per frame for stationary objects.
+Instead the GPU will draw them with the info already contained in its buffers.
+
+Moving objects are updated every frame with new transform parameters.
+
+Our Forest Scene with 140.000 objects is now rendered at 40 FPS which is roughly twice as fast as before.
+
+![forest scene2](images/forest_scene2.png)
+
+The current layout keeps reusable mesh and material data separate from scene-object instances. A loaded glTF file is registered once; its mesh information and materials go into shared buffers, while each instance is represented by a CPU-side `SceneObject` and one or more GPU models. A model can link several primitive meshes, so callers generally create and update the object as a whole rather than managing each primitive separately.
 
 ### PBR Rendering Data
 
-|            | Data                                                     | CPU Structure | CPU array | GPU Structure | GPU array |
-| --- | --- | --- | --- | --- | --- |
-| **Mesh**   | Global Buffer Offsets: <br>  vertices, indices, meshlets | GPUMeshInfo | BufferType::MeshInfos | GPUMeshInfo | gpuInfos.info[] |
-| **Stationary Model**   | model matrix, flags, mesh number, lod info   | GPUModel | BufferType::Models | GPUModel | gpuModels.model[] |
-| **Moving Model**   | "                                                | GPUModel | BufferType::ModelsMoving | GPUModel | gpuModelsMoving.model[] |
-| **Moving Model Parameters**   | position, rotation, scale             | GPUModelParam | BufferType::ModelsParam | GPUModelParam | gpuModelsParam.param[] |
+The following named buffers are allocated by the mesh store. The shader accesses the GPU arrays through the device addresses supplied for rendering.
+
+| `BufferType` | Element type | Contents and role | Shader-side array |
+| --- | --- | --- | --- |
+| `MeshInfos` | `GPUMeshInfo` | Mesh bounds, material and LOD links, primitive links, and addresses for shared meshlet/vertex/index data. | `gpuInfos.info[]` |
+| `Models` | `GPUModel` | Stationary model transforms, render flags, mesh links, and links to the object's other primitives. | `gpuModels.model[]` |
+| `ModelsMoving` | `GPUModel` | Moving model data, with one entry per primitive of a moving object. | `gpuModelsMoving.model[]` |
+| `ModelsParam` | `GPUModelParam` | Position, rotation, scale, and render flags for moving models; entries use the same indices as `ModelsMoving`. | `gpuModelsParam.param[]` |
+| `Materials` | `GPUMaterial` | PBR material factors, texture indices, and the LOD mesh map used by the shader. | `gpuMaterials.material[]` |
+| `FrameParams` | `GPUFrameParam` | Per-frame lighting and environment parameters. | `gpuFrameParams.frameParam[]` |
+| `Lods` | `GPULodInfo` | Allocated LOD-index table. The current shader reads its LOD map from `GPUMaterial::lodInfo` in `Materials`, rather than addressing this buffer separately. | Not separately addressed |
+
+`CollectionIndices` and `CollectionInfos` are enum entries but are not currently defined or allocated by the mesh store. Meshlet and vertex/index data are packed into shared global GPU storage; `GPUMeshInfo` carries the addresses the renderer needs, so these are not additional `BufferType` arrays in this table.
+
+<a id="toc-scene-objects"></a>
+### Creating Stationary and Moving Objects
+
+Load a mesh file once and choose one of its main meshes as the object asset. `addObject` creates a `SceneObject`; its primitive models are managed together. The `RENDER_TYPE_MOVING` flag is an instance choice passed to `addObject`, so the same loaded mesh can be used by both stationary and moving instances.
+
+```cpp
+MeshFile* file = engine->mstore.loadMesh("crate.glb", "Crate");
+MeshInfoIndex meshIndex = file->mainMeshes[0].meshIndex;
+glm::mat4 baseTransform(1.0f);
+
+// Stationary instance: its model transform is set up once.
+SceneObject* fixed = engine->mstore.addObject(meshIndex, glm::vec3(0.0f));
+engine->mstore.prepareGPUModels(fixed, baseTransform);
+
+// Moving instance: update its transform parameters when it changes.
+MeshFlagsCollection movingFlags;
+movingFlags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+SceneObject* actor = engine->mstore.addObject(meshIndex, glm::vec3(0.0f), movingFlags);
+engine->mstore.prepareGPUModels(actor, baseTransform);
+
+actor->pos = glm::vec3(2.0f, 0.0f, 0.0f);
+engine->mstore.updateMovingModelParams(actor);
+engine->globalRendering.gpuMemory.flushBuffer(BufferType::ModelsParam);
+```
+
+For a stationary object, call `prepareGPUModels` again if you change its transform. For a moving object, update `SceneObject::pos`, `rot`, or `scale`, then call `updateMovingModelParams`; flush `ModelsParam` before rendering the updated data.
+
+<a id="toc-mesh-navigation"></a>
+### Navigating Mesh and Scene Data
+
+`MeshFile::mainMeshes` contains the selectable top-level meshes. Each entry's `meshIndex` leads to the global mesh-info array; `allMeshes` also includes individual primitive meshes. Starting from a scene object, follow its model links to visit every primitive and retrieve either GPU data or CPU-side metadata:
+
+```cpp
+for (ModelIndex part = actor->index; part.isValid();) {
+    GPUModel* model = engine->mstore.getGPUModel(actor, part);
+    GPUMeshInfo* meshInfo = engine->mstore.getGPUMeshInfo(model->meshNumber);
+    MeshInfoMetadata* metadata = engine->mstore.getMeshMetadata(model->meshNumber);
+
+    // Use meshInfo for renderer-facing links and metadata for CPU-side mesh details.
+    part = model->next;
+}
+```
+
+To go from a mesh index back to its source file, use `engine->mstore.getMeshFileForMesh(meshIndex)`. `getModelIndexForMesh(sceneObject, meshIndex)` finds the matching primitive model within one object. Keep `MeshInfoIndex` (asset mesh), `ModelIndex` (instance primitive), and `SceneObject` (whole instance) distinct when navigating these structures.
 
 
 ## Environment Maps
@@ -355,21 +424,7 @@ sudo apt-get install -y build-essential
 ## Q1 / 2023
 ## Using Objects from glTF files
 
-Loading a glTF file is done like this. You just specify the file name and an id string that will be used to access meshes in this file. An id can only consist of letters and numbers and underscore.
-```
-engine.meshStore.loadMesh("grass.glb", "Grass");
-```
-Every object needs to be part of an object group (for some bulk operations).
-If there is only one mesh in the file you can access it like so to position the object into the world:
-```
-engine.objectStore.createGroup("ground_group");
-WorldObject *obj = engine.objectStore.addObject("ground_group", "Grass", vec3(0.0f, 0.0f, 0.0f));
-```
-If there are more meshes in the gltf file you add a number selector to it's id when adding it. To select the 7th mesh (counting starts at 0):
-```
-engine.objectStore.addObject("ground_group", "Grass.7", vec3(0.0f, 0.0f, 0.0f));
-```
-The first mesh is available both with ``Grass.0`` and ``Grass``.
+The current mesh loading, object creation, and mesh-navigation APIs are described in [Reorganized GPU Buffers](#toc-gpu-buffers), [Creating Stationary and Moving Objects](#toc-scene-objects), and [Navigating Mesh and Scene Data](#toc-mesh-navigation).
 
 ## PAK Files
 
