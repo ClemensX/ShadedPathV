@@ -294,7 +294,7 @@ void main() {
     if (pushConstants.isMovingObject != 0) {
         GPUModel model = gpuModelsMoving.model[pushConstants.objectNum];
         meshNumber = model.meshNumber;
-		modelflags = 0;
+		modelflags = model.flags;
         //debugPrintfEXT("pbr.task: moving model mesh %u pos.x %f rot.y %f scale.z %f\n", model.meshNumber, param.pos.x, param.rot.y, param.scale.z);
         //modelmat = 1.0;
     } else {
