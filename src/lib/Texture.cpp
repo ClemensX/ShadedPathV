@@ -1539,11 +1539,7 @@ TextureStore::~TextureStore()
 {
 	auto& device = engine->globalRendering.device;
 
-	for (size_t i = 0; i < textures.size(); i++) {
-		auto& t = textures[i];
-		Log("Texture found: [" << i << "] " << t.id.c_str() << " " << t.filename.c_str() << " " << t.vulkanTexture.deviceMemory << endl);
-        assert(i == t.index);
-	}
+	if (listTexturesOnTermination) listTextures();
 
 	for (auto& ti : textures) {
 		//Log("Texture found: " << ti.id.c_str() << " " << ti.filename.c_str() << " " << ti.vulkanTexture.deviceMemory << endl);

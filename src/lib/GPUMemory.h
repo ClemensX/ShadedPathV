@@ -24,8 +24,6 @@ enum BufferType {
 // Push constants structure for passing GPU buffer addresses to shaders
 // Make sure to match this in shader code (common_cpp_shader.h or similar)
 struct GPUMemoryAddressConstants {
-    uint64_t collectionIndicesAddress;
-    uint64_t collectionInfosAddress;
     uint64_t meshInfosAddress;
     uint64_t modelsAddress;
     uint64_t modelsMovingAddress;

@@ -12,20 +12,12 @@ const uint MODEL_RENDER_FLAG_GPU_LOD           = 1u << 2; // 4, enable GPU LOD o
 
 // see pbrShader.h
 struct GPUMemoryAddressConstants {
-    uint64_t collectionIndicesAddress;
-    uint64_t collectionInfosAddress;
     uint64_t meshInfosAddress;
     uint64_t modelsAddress;
     uint64_t modelsMovingAddress;
     uint64_t materialsAddress;
     uint64_t frameParamsAddress;
     uint64_t modelsParamAddress;
-};
-
-// see Object.h for C++ side
-struct GPUCollectionIndex {
-    uint gpuCollectionInfoIndex; // index into CollectionInfos (== index of first major mesh of this collection)
-	uint mainMeshCount; // number of main meshes in this collection
 };
 
 struct GPUMeshInfo {
@@ -186,10 +178,6 @@ layout(binding = 0) uniform UniformBufferObject {
 } ubo;
 
 // mesh infos on GPU global buffer:
-layout(buffer_reference, std430) buffer GPUCollectionIndexBuffer {
-    GPUCollectionIndex index[];
-};
-
 layout(buffer_reference, std430) buffer GPUMeshInfoBuffer {
     GPUMeshInfo info[];
 };
@@ -249,7 +237,6 @@ struct TaskPayload {
     // single meshlet to draw DO NOT iterate meshletIndex, emit multiple mesh shader calls at once with EmitMeshTasksEXT(meshletsCount, 1, 1);
 };
 
-GPUCollectionIndexBuffer gpuIndices = GPUCollectionIndexBuffer(ubo.gpuMem.collectionIndicesAddress + 0);
 GPUMeshInfoBuffer gpuInfos = GPUMeshInfoBuffer(ubo.gpuMem.meshInfosAddress + 0);
 GPUModelBuffer gpuModels = GPUModelBuffer(ubo.gpuMem.modelsAddress + 0);
 GPUModelBuffer gpuModelsMoving = GPUModelBuffer(ubo.gpuMem.modelsMovingAddress + 0);
@@ -369,8 +356,6 @@ void unpackBoundingBox48_from_uvec4(uvec4 packed4, vec3 sceneMin, vec3 sceneMax,
 
 void printGPUBufferAddresses() {
     debugPrintfEXT("PBR TASK SHADER PUUUUSH Buffer addresses:\n");
-    debugPrintfEXT("  collectionIndicesAddress %llx\n", ubo.gpuMem.collectionIndicesAddress);
-    debugPrintfEXT("  collectionInfosAddress %llx\n", ubo.gpuMem.collectionInfosAddress);
     debugPrintfEXT("  meshInfosAddress %llx\n", ubo.gpuMem.meshInfosAddress);
     debugPrintfEXT("  modelsAddress %llx\n", ubo.gpuMem.modelsAddress);
     debugPrintfEXT("  modelsMovingAddress %llx\n", ubo.gpuMem.modelsMovingAddress);
@@ -387,10 +372,6 @@ void printGPUMeshInfo(GPUMeshInfo info) {
     debugPrintfEXT("  baseTransform: %f %f %f %f\n", info.baseTransform[1][0], info.baseTransform[1][1], info.baseTransform[1][2], info.baseTransform[1][3]);
     debugPrintfEXT("  baseTransform: %f %f %f %f\n", info.baseTransform[2][0], info.baseTransform[2][1], info.baseTransform[2][2], info.baseTransform[2][3]);
     debugPrintfEXT("  baseTransform: %f %f %f %f\n", info.baseTransform[3][0], info.baseTransform[3][1], info.baseTransform[3][2], info.baseTransform[3][3]);
-}
-void printGPUCollectionIndex(uint index) {
-    GPUCollectionIndex idx = gpuIndices.index[index];
-    debugPrintfEXT("GPUCollectionIndex %u: gpuCollectionInfoIndex %u mainMeshCount %u\n", index, idx.gpuCollectionInfoIndex, idx.mainMeshCount);
 }
 
 void printVertex( PBRVertex v) {
@@ -422,6 +403,10 @@ void verifyMaterial(uint index) {
     //debugPrintfEXT("\n  specularFactor: %f %f %f %f", material.specularFactor.x, material.specularFactor.y, material.specularFactor.z, material.specularFactor.w);
     debugPrintfEXT("\n  metallicFactor: %f  roughnessFactor %f", material.metallicFactor, material.roughnessFactor);
     debugPrintfEXT("\n  mesh index lod 0: %d  lod 1: %d", material.lodInfo.lodMeshInfoIndex[0], material.lodInfo.lodMeshInfoIndex[1]);
+    debugPrintfEXT("\n  mesh index lod 2: %d  lod 3: %d", material.lodInfo.lodMeshInfoIndex[2], material.lodInfo.lodMeshInfoIndex[3]);
+    debugPrintfEXT("\n  mesh index lod 4: %d  lod 5: %d", material.lodInfo.lodMeshInfoIndex[4], material.lodInfo.lodMeshInfoIndex[5]);
+    debugPrintfEXT("\n  mesh index lod 6: %d  lod 7: %d", material.lodInfo.lodMeshInfoIndex[6], material.lodInfo.lodMeshInfoIndex[7]);
+    debugPrintfEXT("\n  mesh index lod 8: %d  lod 9: %d", material.lodInfo.lodMeshInfoIndex[8], material.lodInfo.lodMeshInfoIndex[9]);
     debugPrintfEXT("\n");
 }
 

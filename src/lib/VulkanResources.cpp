@@ -189,7 +189,7 @@ void VulkanResources::createThreadResources(VulkanHandoverResources& hdv)
     allocInfo.descriptorSetCount = 1;
     allocInfo.pSetLayouts = &hdv.shader->descriptorSetLayout;
     hdv.shader->poolAllocationSetCount += allocInfo.descriptorSetCount;
-    Log("alloc descriptor set total " << hdv.shader->poolAllocationSetCount << endl);
+    //Log("alloc descriptor set total " << hdv.shader->poolAllocationSetCount << endl);
     VkResult res = vkAllocateDescriptorSets(engine->globalRendering.device, &allocInfo, hdv.descriptorSet);
     if ( res != VK_SUCCESS) {
         if (res == VK_ERROR_OUT_OF_POOL_MEMORY) {

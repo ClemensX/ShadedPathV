@@ -208,8 +208,15 @@ void main() {
         //meshIndex = model_ubo.meshNumber + lodLevel; // we rely on proper selection of LOD 0 mesh number in app code!!
         //debugPrintfEXT("TASK SHADER: model_ubo.meshNumber: %d lod %d\n", meshIndex, lodLevel);
         // test lods:
-        mesh = gpuInfos.info[material.lodInfo.lodMeshInfoIndex[lodLevel]];
+        // material.lodInfo.lodMeshInfoIndex[8]
+        uint lodMeshIndex = material.lodInfo.lodMeshInfoIndex[lodLevel];
+        if (lodMeshIndex == 0xffffffff) {
+            //debugPrintfEXT("TASK SHADER: skipping LOD meshNumber: %d lod %d material %d %x\n", meshIndex, lodLevel, mesh.material, lodMeshIndex);
+            return;
+        }
+        mesh = gpuInfos.info[lodMeshIndex];
         meshIndex = mesh.index;
+        //debugPrintfEXT("TASK SHADER: meshNumber: %d lod %d material %d\n", meshIndex, lodLevel, mesh.material);
     }
 
     uint meshletsCount = mesh.meshletCount;

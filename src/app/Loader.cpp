@@ -107,9 +107,13 @@ void Loader::init() {
     //engine->meshStore.loadMeshGrid("LogoBox", meshFlags, engine->textureStore.BRDFLUT_TEXTURE_ID); alterObjectCoords = false;
 
     MeshFlagsCollection flags;
-    flags.setFlag(MeshFlags::MESHLET_GENERATE);
+    //flags.setFlag(MeshFlags::MESHLET_GENERATE);
     flags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
+    flags.setFlag(MeshFlags::MESH_TYPE_LOD);
     MStore& mstore = engine->mstore;
+    
+    engine->mstore.loadMesh("Acacia_A_lod_cmp.glb", "Mesh", flags); // test multi prim lod mesh with reduced primitive count in lower level
+    //engine->mstore.loadMesh("Bush_A_lod_cmp.glb", "Mesh", flags);
     //mstore.loadMeshCylinder("Mesh", flags);
     //mstore.loadMesh("multiple_objects.gltf", "Mesh", flags);
     //engine->mstore.loadMesh("tree_primitives.gltf", "Mesh", flags);
@@ -117,7 +121,7 @@ void Loader::init() {
     //engine->mstore.loadMesh("DamagedHelmet_cmp.glb", "SingleMesh", flags);
     //engine->mstore.loadMesh("test_multi_prim_lod.gltf", "Mesh", flags);
     //engine->mstore.loadMesh("tree_lod_primitives.gltf", "Mesh", flags);
-    engine->mstore.loadMesh("incoming/valley_Mesh_0.5.glb", "Mesh", flags);
+    //engine->mstore.loadMesh("incoming/valley_Mesh_0.5.glb", "Mesh", flags);
 
     //flags.setFlag(MeshFlags::MESH_TYPE_LOD);
     //engine->mstore.loadMesh("Acacia_A_lod_cmp.glb", "Mesh", flags);

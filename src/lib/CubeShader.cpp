@@ -140,7 +140,9 @@ void CubeSubShader::createGlobalCommandBufferAndRenderPass(FrameResources& tr)
 	handover.mvpBuffer2 = uniformBuffer2;
 	handover.mvpSize = sizeof(CubeShader::UniformBufferObject);
     if (cubeShader->skybox == nullptr) {
-        Log("WARNING: CubeShader: No skybox texture set. Please call CubeShader::setSkybox() before creating command buffers.");
+		if (cubeShader->skyboxTextureName.empty()) {
+			Log("WARNING: CubeShader: No skybox texture set. That's ok, but call CubeShader::setSkybox() before drawing a frame.");
+		}
     } else {
         handover.imageView = cubeShader->skybox->imageView;
     }

@@ -65,8 +65,8 @@ void Forest::init() {
     //meshFlags.setFlag(MeshFlags::RENDER_TYPE_MOVING);
     MStore& mstore = engine->mstore;
 
-    //MeshFile* loaded = mstore.loadMesh("forestv2_cmp.glb", "LogoBox", meshFlags);
-    MeshFile* loaded = mstore.loadMesh("forestv2HD_cmp.glb", "LogoBox", meshFlags);
+    MeshFile* loaded = mstore.loadMesh("forestv2_cmp.glb", "LogoBox", meshFlags);
+    //MeshFile* loaded = mstore.loadMesh("forestv2HD_cmp.glb", "LogoBox", meshFlags);
 
     assert(loaded->allMeshes.size() == 1);
     MeshInfoIndex infoIndex = loaded->allMeshes[0].meshIndex;
@@ -117,8 +117,8 @@ void Forest::init() {
     } else {
         meshFile = mstore.loadMesh("Acacia_A_lod_cmp.glb", "Acacia_A", meshFlags);
         setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_GENERAL);
-        meshFile = mstore.loadMesh("Rock_B_lod_cmp.glb", "Rock_A", meshFlags);
-        setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SIMPLE_STONE);
+        //meshFile = mstore.loadMesh("Rock_B_lod_cmp.glb", "Rock_A", meshFlags);
+        //setLODCategoryOfFirstMesh(meshFile, LOD_CATEGORY_SIMPLE_STONE);
     }
 
 
@@ -205,7 +205,7 @@ void Forest::init() {
     world.setWorldSize(2048.0f, 382.0f, 2048.0f);
     bool generateCubemaps = true;
     // transform terrain to world size
-    //engine->textureStore.loadTexture("nebula.ktx2", "skyboxTexture");
+    //engine->textureStore.loadTexture("nebula.ktx2", "skyboxTexture2");
     engine->textureStore.loadTexture("sky.ktx2", "skyboxTexture");
     if (generateCubemaps) {
         // generating cubemaps makes shader debugPrintf failing, so we load pre-generated cubemaps
@@ -268,6 +268,14 @@ void Forest::prepareFrame(FrameResources* fr)
 
     updateCameraPositioners(deltaSeconds);
     old_seconds = seconds;
+
+    // test env cube changing:
+    //if (seconds > 10.0f && seconds < 20.0f) {
+    //    engine->shaders.cubeShader.setSkybox("skyboxTexture2");
+    //}
+    //else if (seconds >= 20.0f) {
+    //    engine->shaders.cubeShader.setSkybox("skyboxTexture");
+    //}
 
     if (spinningBox == false && seconds > 4.0f) {
         spinningBox = true; // start spinning the logo after 4s

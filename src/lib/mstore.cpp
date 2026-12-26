@@ -314,8 +314,51 @@ void MStore::collectLodInfos(MeshFile* mfile)
         lod->meshIndex[nextLodIndex] = entry.meshIndex;
 	}
 
-    // validate lod info:
-	debugListMeshes();
+	// as last step, order the LOD infos by material number
+	// (gltf may have meshes with lower prim count, but the material should be the same)
+	for (int basevec = 0; basevec < mfile->lodInfos.size(); basevec++) {
+		int numPrim = mfile->lodInfos[basevec].size();
+        if (numPrim == 1) continue; // only one prim, nothing to do
+		vector<MaterialIndex> materialsPerPrim(numPrim);
+		for (int prim = 0; prim < numPrim; prim++) {
+			LodMeshInfoMetadata* primLod = mfile->getLodInfo(basevec, prim);
+			if (primLod->meshIndex[0] == MeshInfoIndex::invalid()) {
+				Error("MStore::collectLodInfos: LOD info for basevec " + std::to_string(basevec) + " prim " + std::to_string(prim) + " has invalid mesh index");
+			}
+			materialsPerPrim[prim] = getGPUMeshInfo(primLod->meshIndex[0])->material;
+		}
+        // now check if we have a material change in the prims, if so, we need to reorder the prims by material number
+		for (int prim = 0; prim < numPrim; prim++) {
+			LodMeshInfoMetadata* primLod = mfile->getLodInfo(basevec, prim);
+			for (int i = 0; i < 10; i++) {
+				if (primLod->meshIndex[i] != MeshInfoIndex::invalid()) {
+					MaterialIndex mi = getGPUMeshInfo(primLod->meshIndex[i])->material;
+                    if (mi != materialsPerPrim[prim]) {
+                        // find the prim with the correct material and swap them
+                        bool found = false;
+                        int swapPrim = -1;
+                        for (int j = 0; j < numPrim; j++) {
+                            if (materialsPerPrim[j] == mi) {
+                                swapPrim = j;
+                                found = true;
+                                break;
+                            }
+                        }
+						if (!found) {
+							Error("MStore::collectLodInfos: Could not find prim with material " + std::to_string(mi.asSize()) + " for basevec " + std::to_string(basevec) + " prim " + std::to_string(prim));
+						}
+						LodMeshInfoMetadata* primLodSwapTo = mfile->getLodInfo(basevec, swapPrim);
+						//assert(primToSwapTo->meshIndex[i])
+                        primLodSwapTo->meshIndex[i] = primLod->meshIndex[i];
+                        primLod->meshIndex[i] = MeshInfoIndex::invalid();
+                    }
+				}
+			}
+		}
+	}
+
+
+	//debugListMeshes();
 	debugListLodsOfFile(mfile);
 	validateLods(mfile);
 
@@ -356,7 +399,8 @@ void MStore::debugListLodSet(LodMeshInfoMetadata* lodInfo)
         MeshInfoIndex meshIndex = lodInfo->meshIndex[i];
         string meshInfoText = (meshIndex != MeshInfoIndex::invalid()) ? std::to_string(meshIndex.asSize()) : "invalid";
 		if (meshIndex != MeshInfoIndex::invalid()) {
-			Log("    LOD [" << i << "] meshIndex " << meshInfoText << endl);
+            GPUMeshInfo* mesh = getGPUMeshInfo(meshIndex);
+			Log("    LOD [" << i << "] meshIndex " << meshInfoText << " material " << mesh->material.asSize() << endl);
 		}
 	}
 }
@@ -396,9 +440,10 @@ void MStore::validateLod(LodMeshInfoMetadata& lodInfo)
         string errorMsg = " low: " + lowName + " (" + std::to_string(lowMeshNumber) + ") vs high " + highName + " (" + std::to_string(highMeshNumber) + ")\n";
 
 		// if material changed, we could have reduced primitive count and should skip tests
+        // actually, this should never be a problem, as the material is always accessed from GPUMeshInfo
 		if (lowMesh->material != highMesh->material) {
-			//Error("MStore::validateLod: LOD meshes have different materials");
-			continue;
+			Error("MStore::validateLod: LOD meshes have different materials");
+			//continue;
 		}
 
 

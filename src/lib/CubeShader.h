@@ -56,7 +56,8 @@ public:
 	// add the pre-computed command buffer for the current object
 	virtual void addCommandBuffers(FrameResources* fr, DrawResult* drawResult) override;
 
-	// per frame update of UBOs / MVPs
+	// per frame update of UBOs
+	// skybox texture index is updated, so we can change env cube for every frame
 	// outsideMode is for rendering a cube with cubemaps projected to its 6 sides
 	void uploadToGPU(FrameResources& tr, UniformBufferObject& ubo, UniformBufferObject& ubo2, bool outsideMode = false);
 
@@ -70,6 +71,7 @@ public:
 	VkBuffer vertexBuffer = nullptr;
 	VkDeviceMemory vertexBufferMemory = nullptr;
 	TextureInfo* skybox = nullptr;
+	std::string skyboxTextureName;
 	// we need a buffer to keep validation happy - content is irrelevant
 	Vertex verts_fake_buffer[36];
 	float bloatFactor = 1.0f;
@@ -82,7 +84,6 @@ private:
 
 	VkShaderModule vertShaderModule = nullptr;
 	VkShaderModule fragShaderModule = nullptr;
-	std::string skyboxTextureName;
 
 
 };

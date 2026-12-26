@@ -178,6 +178,16 @@ public:
     void freeTextureId(std::string id);
 	::TextureInfo* findTextureById(const std::string& id);
 	const ::TextureInfo* findTextureById(const std::string& id) const;
+
+	void listTextures() {
+		for (size_t i = 0; i < textures.size(); i++) {
+			auto& t = textures[i];
+			Log("Texture found: [" << i << "] " << t.id.c_str() << " " << t.filename.c_str() << " " << t.vulkanTexture.deviceMemory << std::endl);
+			assert(i == t.index);
+		}
+	}
+
+
 private:
 	std::vector<::TextureInfo> textures;
 	ShadedPathEngine* engine = nullptr;
@@ -204,6 +214,7 @@ private:
 		int rotationDegrees,
 		VkFormat format,
 		ktxTexture** ktxTex);
+    bool listTexturesOnTermination = false;
 };
 
 // vertex def for cubemaps calculation

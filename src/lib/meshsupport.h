@@ -53,21 +53,6 @@ public:
 	}
 };
 
-struct GPUCollectionIndex {
-	uint32_t gpuCollectionInfoIndex; // index into CollectionInfos (== index of first major mesh of this collection)
-	uint32_t mainMeshCount; // number of main meshes in this collection
-};
-
-struct GPUCollectionInfo {
-	uint32_t collectionIndex; // 
-	uint32_t meshNumberInCollection; // # mesh num inside collection
-	uint32_t flags; // mesh flags, e.g. LOD
-	uint32_t meshIndex; // index into gpuMeshInfos
-	uint32_t next; // if > 0, index of next major mesh in collection, otherwise this is the last mesh of the collection
-	uint32_t pad0;
-};
-
-
 // structure overview:
 // We have GPUMeshInfo for each mesh - each primitive in agltf file has its own.
 // Each primitive has its own element in buffers: 

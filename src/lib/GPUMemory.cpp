@@ -422,24 +422,13 @@ void GPUMemory::fillGPUMemoryAddressConstants(GPUMemoryAddressConstants* pushCon
     memset(pushConstants, 0, sizeof(GPUMemoryAddressConstants));
 
     // Fill in device addresses for each buffer type that exists
-    //pushConstants->collectionIndicesAddress = getDeviceAddress(CollectionIndices);
-    //pushConstants->collectionInfosAddress = getDeviceAddress(CollectionInfos);
     pushConstants->meshInfosAddress = getDeviceAddress(MeshInfos);
     pushConstants->modelsAddress = getDeviceAddress(Models);
     pushConstants->modelsMovingAddress = getDeviceAddress(ModelsMoving);
     pushConstants->materialsAddress = getDeviceAddress(Materials);
     pushConstants->frameParamsBufferAddress = getDeviceAddress(FrameParams);
     pushConstants->modelsParamAddress = getDeviceAddress(ModelsParam);
-
-    //pushConstants->uniformBufferAddress = getDeviceAddress(UniformBuffer);
-    //pushConstants->storageBufferAddress = getDeviceAddress(StorageBuffer);
-   //pushConstants->vertexBufferAddress = getDeviceAddress(VertexBuffer);
-    //pushConstants->indexBufferAddress = getDeviceAddress(IndexBuffer);
-    //pushConstants->indirectBufferAddress = getDeviceAddress(IndirectBuffer);
-    //pushConstants->textureBufferAddress = getDeviceAddress(TextureBuffer);
-    Log("WARNING: GPUMemory::fillGPUMemoryAddressConstants: Filled push constants with buffer addresses: CollectionIndices=" << std::hex << pushConstants->collectionIndicesAddress <<
-        ", CollectionInfos=" << pushConstants->collectionInfosAddress <<
-        ", MeshInfos=" << pushConstants->meshInfosAddress << std::dec << endl);
+    //Log("WARNING: GPUMemory::fillGPUMemoryAddressConstants: Filled push constants with buffer addresses: MeshInfos=" << pushConstants->meshInfosAddress << std::dec << endl);
 }
 
 VkDeviceAddress GPUMemory::getBufferDeviceAddress(VkBuffer buffer) {

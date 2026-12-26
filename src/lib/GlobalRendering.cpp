@@ -491,11 +491,6 @@ void GlobalRendering::createLogicalDevice()
     meshFeatures.meshShader = VK_TRUE;
     meshFeatures.taskShader = VK_TRUE;
 
-    VkPhysicalDevicePortabilitySubsetFeaturesKHR portability{
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR,
-        .events = VK_TRUE,
-    };
-
     VkPhysicalDeviceVulkan12Features deviceFeatures12{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
 #       if defined(__APPLE__)
@@ -539,6 +534,11 @@ void GlobalRendering::createLogicalDevice()
     // disable geom shaders for mac as they don't support them TODO remove geom shaders alltogether
     // and use compute shaders instead
 #   if defined(__APPLE__)
+    VkPhysicalDevicePortabilitySubsetFeaturesKHR portability{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PORTABILITY_SUBSET_FEATURES_KHR,
+        .events = VK_TRUE,
+    };
+
     deviceFeatures2.features.geometryShader = false;
     // use this  in shell: export MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS=1
     //setenv("MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS", "1", 1);
@@ -568,7 +568,7 @@ void GlobalRendering::createLogicalDevice()
     chainNextDeviceFeature(&createInfo, &storage16BitFeatures);
 
 #   if defined(__APPLE__)
-    chainNextDeviceFeature(&createInfo, &portability);
+    //chainNextDeviceFeature(&createInfo, &portability);
 #   endif
 
     //createInfo.pEnabledFeatures = &deviceFeatures;
